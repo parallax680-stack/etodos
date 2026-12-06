@@ -83,6 +83,14 @@ export function getMondayOfWeekISO(baseDate: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Pazartesi = 0 ... Pazar = 6 */
+export function getDayIndexFromMonday(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return 0;
+  const day = new Date(y, m - 1, d).getDay();
+  return day === 0 ? 6 : day - 1;
+}
+
 export const TURKISH_WEEKDAYS = [
   'Pazartesi',
   'Salı',

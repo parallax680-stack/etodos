@@ -1,16 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
   Play,
-  ArrowRight,
   Plus,
   Trash2,
-  CalendarDays,
-  CheckCircle2,
+  ArrowRight,
   ImagePlus,
   X,
   ChevronRight,
+  CalendarDays,
+  CheckCircle2,
   RotateCcw,
   BookOpen,
+  Flame,
+  Sparkles,
+  FileText,
 } from 'lucide-react';
 import {
   ActiveTimerState,
@@ -31,12 +34,13 @@ import {
   addDaysISO,
   formatDuration,
   formatTurkishDate,
+  getDayIndexFromMonday,
   getMondayOfWeekISO,
   getTodayISO,
 } from '../utils/dateUtils';
 import { getEndOfDayReviewItems } from '../utils/priorityEngine';
-import { getWeekSlotForISO } from '../utils/testChartData';
-import { FocusTimerCard } from '../components/FocusTimerCard';
+import { isTopicCompleted } from '../utils/progressStats';
+import { CompactTimerCard } from '../components/CompactTimerCard';
 import { AnimatedTaskCheck } from '../components/AnimatedTaskCheck';
 import { QuestionPhotoAnalyzer } from '../components/QuestionPhotoAnalyzer';
 
@@ -62,21 +66,41 @@ interface DashboardPageProps {
   onAddTimerLap: (label?: string) => void;
   onFinishTimer: (desc: string, evaluation: StudyLogEntry['evaluation']) => void;
   onDiscardTimer: () => void;
+  onOpenFocusStudio: () => void;
   onAddPlanItem: (item: Omit<WeeklyPlanItem, 'id' | 'createdAt'>) => void;
   onUpdatePlanItem: (id: string, patch: Partial<WeeklyPlanItem>) => void;
   onMovePlanItemNextDay: (id: string) => void;
   onDeletePlanItem: (id: string) => void;
   onTogglePlanCompleted: (id: string, completed: boolean) => void;
   onToggleEndOfDayReview: (topicId: string) => void;
-  onToggleWeeklyReview: (topicId: string, stageKey: keyof TopicReviews) => void;
+  onToggleWeeklyReview: (topicId: string, stage: keyof TopicReviews) => void;
   onSelectTopic: (topic: CurriculumTopic) => void;
   onNavigateTab: (tab: NavTab) => void;
   onApiError: (msg: string | null) => void;
 }
 
-type TodoSmartTab = 'today' | 'tomorrow' | 'reviews';
+type SmartTab = 'today' | 'tomorrow' | 'reviews';
 
-const DURATION_OPTIONS = [30, 45, 60, 90];
+const DURATION_OPTIONS = [30, 45, 60, 90] as const;
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return 'Günaydın';
+  if (hour >= 12 && hour < 18) return 'İyi çalışmalar';
+  return 'İyi akşamlar';
+}
+
+function computeStudyStreak(logs: StudyLogEntry[], todayISO: string): number {
+  const activeDates = new Set(logs.filter((l) => l.durationSeconds >= 60).map((l) => l.date));
+  if (activeDates.size === 0) return 0;
+  let streak = 0;
+  let cursor = activeDates.has(todayISO) ? todayISO : addDaysISO(todayISO, -1);
+  while (activeDates.has(cursor)) {
+    streak += 1;
+    cursor = addDaysISO(cursor, -1);
+  }
+  return streak;
+}
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   curriculum,
@@ -99,6 +123,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onAddTimerLap,
   onFinishTimer,
   onDiscardTimer,
+  onOpenFocusStudio,
   onAddPlanItem,
   onUpdatePlanItem,
   onMovePlanItemNextDay,
@@ -110,26 +135,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onNavigateTab,
   onApiError,
 }) => {
-  const [activeSmartTab, setActiveSmartTab] = useState<TodoSmartTab>('today');
+  const todayISO = getTodayISO();
+  const tomorrowISO = addDaysISO(todayISO, 1);
+  const currentWeekStart = getMondayOfWeekISO();
+  const todayDayIndex = getDayIndexFromMonday(todayISO);
+
+  const [activeSmartTab, setActiveSmartTab] = useState<SmartTab>('today');
   const [quickPool, setQuickPool] = useState<ExamPool>('common');
   const [quickTopicId, setQuickTopicId] = useState<string>('');
   const [quickMinutes, setQuickMinutes] = useState<number>(45);
   const [quickNote, setQuickNote] = useState<string>('');
-  const [photoAiOpen, setPhotoAiOpen] = useState(false);
-  const [overdueExpanded, setOverdueExpanded] = useState(false);
-
-  const todayISO = getTodayISO();
-  const tomorrowISO = addDaysISO(todayISO, 1);
-  const currentWeekStart = getMondayOfWeekISO();
+  const [photoAiOpen, setPhotoAiOpen] = useState<boolean>(false);
+  const [overdueExpanded, setOverdueExpanded] = useState<boolean>(false);
 
   const visibleSubjects = useMemo(
     () => curriculum.subjects.filter((s) => settings.oabtEnabled || !s.isOabt),
     [curriculum.subjects, settings.oabtEnabled]
-  );
-
-  const visibleTopics = useMemo(
-    () => curriculum.topics.filter((t) => visibleSubjects.some((s) => s.id === t.subjectId)),
-    [curriculum.topics, visibleSubjects]
   );
 
   const subjectMap = useMemo(
@@ -137,9 +158,49 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     [visibleSubjects]
   );
 
+  const visibleTopics = useMemo(
+    () => curriculum.topics.filter((t) => subjectMap.has(t.subjectId)),
+    [curriculum.topics, subjectMap]
+  );
+
   const topicMap = useMemo(
     () => new Map(curriculum.topics.map((t) => [t.id, t])),
     [curriculum.topics]
+  );
+
+  const quickTopicOptions = useMemo(
+    () => visibleTopics.filter((t) => t.pool === quickPool),
+    [visibleTopics, quickPool]
+  );
+
+  const effectiveQuickTopicId = useMemo(() => {
+    if (quickTopicOptions.some((t) => t.id === quickTopicId)) return quickTopicId;
+    return quickTopicOptions[0]?.id ?? '';
+  }, [quickTopicOptions, quickTopicId]);
+
+  const overduePlanItems = useMemo(
+    () =>
+      weeklyPlans
+        .filter((p) => !p.completed && addDaysISO(p.weekStart, p.dayIndex) < todayISO)
+        .sort((a, b) =>
+          addDaysISO(a.weekStart, a.dayIndex).localeCompare(addDaysISO(b.weekStart, b.dayIndex))
+        ),
+    [weeklyPlans, todayISO]
+  );
+
+  const todayPlanItems = useMemo(
+    () => weeklyPlans.filter((p) => addDaysISO(p.weekStart, p.dayIndex) === todayISO),
+    [weeklyPlans, todayISO]
+  );
+
+  const tomorrowPlanItems = useMemo(
+    () => weeklyPlans.filter((p) => addDaysISO(p.weekStart, p.dayIndex) === tomorrowISO),
+    [weeklyPlans, tomorrowISO]
+  );
+
+  const thisWeekItems = useMemo(
+    () => weeklyPlans.filter((p) => p.weekStart === currentWeekStart),
+    [weeklyPlans, currentWeekStart]
   );
 
   const endOfDayItems = useMemo(
@@ -168,98 +229,170 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       }));
   }, [visibleTopics, progressMap, subjectMap, todayISO]);
 
-  const overduePlanItems = useMemo(
-    () =>
-      weeklyPlans
-        .filter((p) => !p.completed && addDaysISO(p.weekStart, p.dayIndex) < todayISO)
-        .sort((a, b) =>
-          addDaysISO(b.weekStart, b.dayIndex).localeCompare(addDaysISO(a.weekStart, a.dayIndex))
-        ),
-    [weeklyPlans, todayISO]
-  );
+  const todayStudiedSeconds = useMemo(() => {
+    const logged = logs
+      .filter((l) => l.date === todayISO)
+      .reduce((acc, l) => acc + l.durationSeconds, 0);
+    return logged + (timer.topicId ? elapsedSeconds : 0);
+  }, [logs, todayISO, timer.topicId, elapsedSeconds]);
 
-  const todayPlanItems = useMemo(
-    () => weeklyPlans.filter((p) => addDaysISO(p.weekStart, p.dayIndex) === todayISO),
-    [weeklyPlans, todayISO]
-  );
+  const dailyTargetSeconds = Math.max(1, settings.dailyTargetMinutes * 60);
+  const dailyPercent = Math.min(100, Math.round((todayStudiedSeconds / dailyTargetSeconds) * 100));
+  const studyStreak = useMemo(() => computeStudyStreak(logs, todayISO), [logs, todayISO]);
 
-  const tomorrowPlanItems = useMemo(
-    () => weeklyPlans.filter((p) => addDaysISO(p.weekStart, p.dayIndex) === tomorrowISO),
-    [weeklyPlans, tomorrowISO]
-  );
-
-  const thisWeekItems = useMemo(
-    () => weeklyPlans.filter((p) => p.weekStart === currentWeekStart),
-    [weeklyPlans, currentWeekStart]
-  );
-
-  const thisWeekCompletedCount = useMemo(
-    () => thisWeekItems.filter((p) => p.completed).length,
-    [thisWeekItems]
-  );
-
-  const todayCompletedCount = useMemo(
-    () => todayPlanItems.filter((p) => p.completed).length,
+  const todayPendingItems = useMemo(
+    () => todayPlanItems.filter((i) => !i.completed),
     [todayPlanItems]
   );
+  const todayPendingCount = todayPendingItems.length;
+  const todayCompletedCount = todayPlanItems.length - todayPendingCount;
+  const thisWeekCompletedCount = thisWeekItems.filter((i) => i.completed).length;
 
-  const todayPendingCount = todayPlanItems.length - todayCompletedCount;
+  const pendingReviewCount =
+    endOfDayItems.filter((i) => !i.reviewedTonight).length + dueWeeklyReviews.length;
 
-  const dailyCompletionRatio =
-    todayPlanItems.length > 0 ? todayCompletedCount / todayPlanItems.length : 0;
+  // Smart Coach First-Step Recommendation
+  const coachBriefing = useMemo(() => {
+    if (todayPendingItems.length > 0) {
+      const nextItem = todayPendingItems[0];
+      const topic = topicMap.get(nextItem.topicId) ?? null;
+      const subj = topic ? subjectMap.get(topic.subjectId) : null;
+      return {
+        mode: 'today_task' as const,
+        tag: 'Sıradaki Görev',
+        headline: topic?.title ?? 'Günlük Görev',
+        detail: `${subj ? `${subj.name.split('(')[0].trim()} · ` : ''}${nextItem.plannedMinutes} dk planlandı${nextItem.note ? ` · ${nextItem.note}` : ''}`,
+        topic,
+        planItem: nextItem,
+      };
+    }
 
-  const pendingReviewCount = useMemo(() => {
-    const unreviewedTonight = endOfDayItems.filter((i) => !i.reviewedTonight).length;
-    return unreviewedTonight + dueWeeklyReviews.length;
-  }, [endOfDayItems, dueWeeklyReviews]);
+    if (overduePlanItems.length > 0) {
+      const firstOverdue = overduePlanItems[0];
+      const topic = topicMap.get(firstOverdue.topicId) ?? null;
+      return {
+        mode: 'overdue' as const,
+        tag: `${overduePlanItems.length} Geciken Görev`,
+        headline: topic?.title ?? 'Önceki Günden Kalan',
+        detail: 'Önceki günden kalan ilk konuyu bugüne alıp temiz bir başlangıç yapalım.',
+        topic,
+        planItem: firstOverdue,
+      };
+    }
 
-  const todayStudiedSeconds = useMemo(
-    () => logs.filter((l) => l.date === todayISO).reduce((acc, l) => acc + l.durationSeconds, 0),
-    [logs, todayISO]
-  );
+    if (dueWeeklyReviews.length > 0) {
+      const firstRev = dueWeeklyReviews[0];
+      return {
+        mode: 'review' as const,
+        tag: 'Haftalık Pekiştirme',
+        headline: firstRev.topic.title,
+        detail: `${firstRev.subjectName} · +7 gün tekrar zamanı geldi — kısa tekrar hafızayı kilitler.`,
+        topic: firstRev.topic,
+        planItem: null,
+      };
+    }
 
-  const quickTopicOptions = useMemo(() => {
-    return visibleTopics.filter((t) => t.pool === quickPool);
-  }, [quickPool, visibleTopics]);
+    if (todayPlanItems.length > 0 && todayPendingItems.length === 0) {
+      return {
+        mode: 'all_done' as const,
+        tag: 'Gün Tamamlandı',
+        headline: 'Bugünün tüm görevlerini bitirdin',
+        detail: 'Harika tempo. İstersen Soru & PDF kitabından 1 deneme testi çöz veya akşam tekrarlarına göz at.',
+        topic: null,
+        planItem: null,
+      };
+    }
 
-  const effectiveQuickTopicId = useMemo(() => {
-    if (quickTopicOptions.some((t) => t.id === quickTopicId)) return quickTopicId;
-    return quickTopicOptions[0]?.id ?? visibleTopics[0]?.id ?? '';
-  }, [quickTopicOptions, quickTopicId, visibleTopics]);
+    // Empty plan -> suggest first uncompleted Phase 1 Ortak topic
+    const recommendedTopic =
+      visibleTopics.find((t) => t.pool === 'common' && !isTopicCompleted(progressMap[t.id])) ??
+      visibleTopics.find((t) => !isTopicCompleted(progressMap[t.id])) ??
+      visibleTopics[0] ??
+      null;
+    const subj = recommendedTopic ? subjectMap.get(recommendedTopic.subjectId) : null;
+
+    return {
+      mode: 'suggest_topic' as const,
+      tag: 'Koç Önerisi · 1. Öncelik Ortak',
+      headline: recommendedTopic?.title ?? 'Bugünkü ilk çalışma bloğunu seç',
+      detail: recommendedTopic
+        ? `${subj ? `${subj.name.split('(')[0].trim()} · ` : ''}Hem ALES hem MEB-AGS için yüksek getirili ilk adım. 45 dakikalık blokla başlayalım.`
+        : 'Aşağıdan ilk görevini ekleyerek programa başla.',
+      topic: recommendedTopic,
+      planItem: null,
+    };
+  }, [
+    todayPendingItems,
+    overduePlanItems,
+    dueWeeklyReviews,
+    todayPlanItems.length,
+    visibleTopics,
+    progressMap,
+    topicMap,
+    subjectMap,
+  ]);
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!effectiveQuickTopicId) return;
     const targetISO = activeSmartTab === 'tomorrow' ? tomorrowISO : todayISO;
-    const { weekStart, dayIndex } = getWeekSlotForISO(targetISO);
+    const targetWeekStart = getMondayOfWeekISO(new Date(`${targetISO}T12:00:00`));
+    const targetDayIndex = getDayIndexFromMonday(targetISO);
     onAddPlanItem({
-      weekStart,
-      dayIndex,
+      weekStart: targetWeekStart,
+      dayIndex: targetDayIndex,
       topicId: effectiveQuickTopicId,
       plannedMinutes: quickMinutes,
-      note: quickNote.trim(),
       completed: false,
+      note: quickNote.trim(),
     });
     setQuickNote('');
   };
 
   const handleMoveOverdueToToday = (itemId: string) => {
-    const todaySlot = getWeekSlotForISO(todayISO);
     onUpdatePlanItem(itemId, {
-      weekStart: todaySlot.weekStart,
-      dayIndex: todaySlot.dayIndex,
+      weekStart: currentWeekStart,
+      dayIndex: todayDayIndex,
     });
   };
 
   const handleMoveAllOverdueToToday = () => {
-    const todaySlot = getWeekSlotForISO(todayISO);
     for (const item of overduePlanItems) {
       onUpdatePlanItem(item.id, {
-        weekStart: todaySlot.weekStart,
-        dayIndex: todaySlot.dayIndex,
+        weekStart: currentWeekStart,
+        dayIndex: todayDayIndex,
       });
     }
     setOverdueExpanded(false);
+  };
+
+  const handleBriefingPrimaryAction = () => {
+    if (coachBriefing.mode === 'today_task' && coachBriefing.topic) {
+      onStartTimer(coachBriefing.topic.id);
+      return;
+    }
+    if (coachBriefing.mode === 'overdue' && coachBriefing.planItem) {
+      handleMoveOverdueToToday(coachBriefing.planItem.id);
+      if (coachBriefing.topic) onStartTimer(coachBriefing.topic.id);
+      return;
+    }
+    if (coachBriefing.mode === 'review' && coachBriefing.topic) {
+      onStartTimer(coachBriefing.topic.id);
+      return;
+    }
+    if (coachBriefing.mode === 'suggest_topic' && coachBriefing.topic) {
+      onAddPlanItem({
+        weekStart: currentWeekStart,
+        dayIndex: todayDayIndex,
+        topicId: coachBriefing.topic.id,
+        plannedMinutes: 45,
+        completed: false,
+        note: 'Koç öncelik bloğu',
+      });
+      onStartTimer(coachBriefing.topic.id);
+      return;
+    }
+    onNavigateTab('pdf');
   };
 
   const activeDayItems = activeSmartTab === 'tomorrow' ? tomorrowPlanItems : todayPlanItems;
@@ -274,126 +407,108 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   return (
     <div className="animate-panel-enter min-w-0 space-y-6">
-      {/* Editorial Coach Page Header + Inline Exam Targets */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
-            Günlük Program
-          </h2>
-          <p className="mt-1 text-xs text-[var(--muted)] sm:text-[13px]">
-            {formatTurkishDate(todayISO)} ·{' '}
-            {todayPendingCount > 0 ? (
-              <span>
-                Bugün odaklanacağın{' '}
-                <strong className="font-mono-tech tabular-nums font-semibold text-[var(--ink)]">
-                  {todayPendingCount}
-                </strong>{' '}
-                aktif görev
-                {pendingReviewCount > 0 ? ` ve ${pendingReviewCount} tekrar` : ''} var.
-              </span>
-            ) : todayPlanItems.length > 0 ? (
-              <span className="font-medium text-[var(--sage)]">
-                Bugünün tüm planını tamamladın.
-              </span>
-            ) : (
-              <span>Aşağıdan bugünün ilk çalışma görevini ekle.</span>
+      {/* 1. HIGH-CONTRAST DAILY COACH BRIEFING HERO */}
+      <section className="coach-briefing overflow-hidden p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--brief-muted)]">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-[var(--brief-ink)]">{getTimeGreeting()}</span>
+            <span aria-hidden="true">·</span>
+            <span>{formatTurkishDate(todayISO)}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 font-mono-tech tabular-nums text-[11px]">
+            <span className="inline-flex items-center gap-1 text-[var(--brief-ink)]">
+              <Flame className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              {studyStreak} gün seri
+            </span>
+            <span aria-hidden="true" className="opacity-40">
+              |
+            </span>
+            <span>
+              ALES/1 <strong className="text-[var(--brief-ink)]">{alesDays >= 0 ? `${alesDays}g` : 'Bitti'}</strong>
+            </span>
+            <span>
+              MEB-AGS <strong className="text-[var(--brief-ink)]">{agsDays >= 0 ? `${agsDays}g` : 'Bitti'}</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div className="min-w-0 flex-1">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-[11px] font-medium text-white/90">
+              <Sparkles className="h-3 w-3 text-blue-400" aria-hidden="true" />
+              <span>{coachBriefing.tag}</span>
+            </div>
+            <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-[var(--brief-ink)] sm:text-[28px]">
+              {coachBriefing.headline}
+            </h1>
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[var(--brief-muted)] sm:text-[13px]">
+              {coachBriefing.detail}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleBriefingPrimaryAction}
+              className="btn-tactile inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 text-xs font-semibold text-[#09090b] hover:bg-zinc-200 whitespace-nowrap"
+            >
+              {coachBriefing.mode === 'all_done' ? (
+                <>
+                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Soru &amp; PDF Aç</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <span>
+                    {coachBriefing.mode === 'suggest_topic'
+                      ? 'Bugüne Ekle & Başlat'
+                      : coachBriefing.mode === 'overdue'
+                      ? 'Bugüne Al & Başlat'
+                      : 'Odak Oturumu Başlat'}
+                  </span>
+                </>
+              )}
+            </button>
+
+            {coachBriefing.topic && (
+              <button
+                type="button"
+                onClick={() => coachBriefing.topic && onSelectTopic(coachBriefing.topic)}
+                className="btn-tactile inline-flex h-10 items-center gap-1.5 rounded-lg border border-white/15 bg-white/6 px-3.5 text-xs font-semibold text-white hover:bg-white/12 whitespace-nowrap"
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Konu Notu</span>
+              </button>
             )}
-          </p>
-        </div>
-
-        {/* Compact Inline Exam Countdown Strip */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => onNavigateTab('curriculum')}
-            className="btn-tactile inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-xs hover:border-[var(--line-strong)]"
-            title={`ALES/1 · ${formatTurkishDate(settings.alesDate)}`}
-          >
-            <span className="font-semibold text-[var(--ink)]">ALES/1</span>
-            <span className="font-mono-tech tabular-nums font-semibold text-[var(--accent)]">
-              {alesDays >= 0 ? `${alesDays}g` : 'Bitti'}
-            </span>
-            <span className="font-mono-tech tabular-nums text-[11px] text-[var(--muted)]">
-              %{alesPercent}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateTab('curriculum')}
-            className="btn-tactile inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-xs hover:border-[var(--line-strong)]"
-            title={`MEB-AGS-P1 · ${formatTurkishDate(settings.agsDate)}`}
-          >
-            <span className="font-semibold text-[var(--ink)]">MEB-AGS</span>
-            <span className="font-mono-tech tabular-nums font-semibold text-[var(--sage)]">
-              {agsDays >= 0 ? `${agsDays}g` : 'Bitti'}
-            </span>
-            <span className="font-mono-tech tabular-nums text-[11px] text-[var(--muted)]">
-              %{agsPercent}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateTab('planner')}
-            className="btn-tactile inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--line-strong)] whitespace-nowrap"
-          >
-            <CalendarDays className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
-            <span>Haftalık Plan</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Flat 4-Column Hairline Status Strip (Single Card, No Nested Boxes) */}
-      <section
-        aria-label="Günlük çalışma özeti"
-        className="coach-card grid grid-cols-2 divide-x divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-4 sm:divide-y-0"
-      >
-        <button
-          type="button"
-          onClick={() => overduePlanItems.length > 0 && setOverdueExpanded((v) => !v)}
-          className={`px-4 py-3 text-left transition-colors ${
-            overduePlanItems.length > 0 ? 'hover:bg-[var(--hover)] cursor-pointer' : 'cursor-default'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-[var(--muted)]">Geciken</div>
-          <div
-            className={`font-mono-tech tabular-nums mt-1 text-xl font-semibold ${
-              overduePlanItems.length > 0 ? 'text-[var(--danger)]' : 'text-[var(--ink)]'
-            }`}
-          >
-            {overduePlanItems.length}
-          </div>
-        </button>
-
-        <div className="px-4 py-3">
-          <div className="text-[11px] font-medium text-[var(--muted)]">Bugün</div>
-          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
-            {todayCompletedCount}
-            <span className="text-sm font-normal text-[var(--muted)]">/{todayPlanItems.length}</span>
           </div>
         </div>
 
-        <div className="px-4 py-3">
-          <div className="text-[11px] font-medium text-[var(--muted)]">Bu Hafta</div>
-          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
-            {thisWeekCompletedCount}
-            <span className="text-sm font-normal text-[var(--muted)]">/{thisWeekItems.length}</span>
+        {/* Daily Study Target Progress Bar */}
+        <div className="mt-5 border-t border-[var(--brief-line)] pt-3.5">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-[var(--brief-muted)]">
+              Günlük Odak Hedefi ({settings.dailyTargetMinutes} dk)
+            </span>
+            <span className="font-mono-tech tabular-nums font-semibold text-[var(--brief-ink)]">
+              {formatDuration(todayStudiedSeconds)} · %{dailyPercent}
+            </span>
           </div>
-        </div>
-
-        <div className="px-4 py-3">
-          <div className="text-[11px] font-medium text-[var(--muted)]">Bugün Odak</div>
-          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--sage)]">
-            {formatDuration(todayStudiedSeconds)}
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full w-full origin-left rounded-full bg-emerald-400 transition-transform duration-300"
+              style={{ transform: `scaleX(${Math.max(0.01, dailyPercent / 100)})` }}
+            />
           </div>
         </div>
       </section>
 
-      {/* Main 2-Column Coach Workspace: Task Sheet (Left) + Focus Session (Right) */}
+      {/* 2. ASYMMETRIC 8 + 4 MODERN COACH WORKSPACE */}
       <div className="grid min-w-0 gap-6 lg:grid-cols-12 lg:items-start">
-        <div className="min-w-0 space-y-4 lg:col-span-7">
-          {/* Overdue Carry-Over Strip (appears only when prior days have unfinished items) */}
+        {/* LEFT 8 COLS: Things / Linear Task Sheet */}
+        <div className="min-w-0 space-y-4 lg:col-span-8">
+          {/* Overdue Carry-Over Strip */}
           {overduePlanItems.length > 0 && (
             <section className="overflow-hidden rounded-xl border border-[var(--danger)]/25 bg-[var(--danger-soft)]">
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
@@ -404,16 +519,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Önceki günlerden tamamlanmayan{' '}
+                    Önceki günlerden kalan{' '}
                     <strong className="font-mono-tech tabular-nums">{overduePlanItems.length}</strong>{' '}
-                    görev var
+                    görev
                   </span>
                 </button>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleMoveAllOverdueToToday}
-                    className="btn-tactile rounded-md bg-[var(--danger)] px-2.5 py-1 text-[11px] font-semibold text-white dark:text-[#121110]"
+                    className="btn-tactile rounded-md bg-[var(--danger)] px-2.5 py-1 text-[11px] font-semibold text-white"
                   >
                     Hepsini Bugüne Al
                   </button>
@@ -450,7 +565,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleMoveOverdueToToday(item.id)}
-                            className="btn-tactile rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--ink)]"
+                            className="btn-tactile rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--hover)]"
                           >
                             Bugüne Al
                           </button>
@@ -471,14 +586,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </section>
           )}
 
-          {/* Primary To-Do Sheet */}
+          {/* Primary Clean Task Sheet */}
           <section className="coach-card min-w-0 overflow-hidden">
-            {/* Segmented View Tabs */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
               <div
                 role="tablist"
                 aria-label="Görev görünümleri"
-                className="inline-flex max-w-full items-center gap-1 rounded-lg bg-[var(--bg)] p-1"
+                className="inline-flex max-w-full items-center gap-1 rounded-lg bg-[var(--bg)] p-0.5"
               >
                 {(
                   [
@@ -495,9 +609,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setActiveSmartTab(tab.id)}
-                      className={`btn-tactile inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                      className={`btn-tactile inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-[var(--card)] text-[var(--ink)] border border-[var(--line)]'
+                          ? 'border border-[var(--line)] bg-[var(--card)] text-[var(--ink)]'
                           : 'border border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
                       }`}
                     >
@@ -514,17 +628,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={() => onNavigateTab('pdf')}
-                className="btn-tactile inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-              >
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Soru &amp; PDF</span>
-              </button>
+              <span className="font-mono-tech tabular-nums text-[11px] font-medium text-[var(--muted)]">
+                Bugün {todayCompletedCount}/{todayPlanItems.length} · Bu hafta {thisWeekCompletedCount}/{thisWeekItems.length}
+              </span>
             </div>
 
-            {/* Inline Quick-Add Bar */}
+            {/* Inline Quick-Add Form */}
             {(activeSmartTab === 'today' || activeSmartTab === 'tomorrow') && (
               <form
                 onSubmit={handleQuickAdd}
@@ -577,7 +686,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     aria-label="Eklenecek konu"
                     value={effectiveQuickTopicId}
                     onChange={(e) => setQuickTopicId(e.target.value)}
-                    className="w-full min-w-0 max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-2.5 text-xs leading-5 font-medium text-[var(--ink)] outline-none transition-colors focus:border-[var(--accent)]"
+                    className="w-full min-w-0 max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-2 text-xs leading-5 font-medium text-[var(--ink)] outline-none transition-colors focus:border-[var(--accent)]"
                   >
                     {quickTopicOptions.map((topic) => {
                       const subj = subjectMap.get(topic.subjectId);
@@ -601,12 +710,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           ? 'Yarın için kısa not (isteğe bağlı)...'
                           : 'Kısa görev notu (örn: 2 test çöz, yanlışlara bak)...'
                       }
-                      className="block h-10 min-w-0 flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 text-xs text-[var(--ink)] placeholder-[var(--muted)] outline-none transition-colors focus:border-[var(--accent)]"
+                      className="block h-9 min-w-0 flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 text-xs text-[var(--ink)] placeholder-[var(--muted)] outline-none transition-colors focus:border-[var(--accent)]"
                     />
 
                     <button
                       type="submit"
-                      className="btn-primary inline-flex h-10 items-center justify-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap shrink-0"
+                      className="btn-primary inline-flex h-9 items-center justify-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap shrink-0"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Ekle</span>
@@ -627,7 +736,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         : 'Yarın için henüz görev eklenmemiş'}
                     </p>
                     <p className="mt-1 max-w-sm text-xs text-[var(--muted)]">
-                      Yukarıdan Ortak, ALES veya AGS konusunu seçip süresini belirleyerek hemen programa ekle.
+                      Yukarıdaki koç önerisiyle hemen başlayabilir veya buradan istediğin konuyu programa ekleyebilirsin.
                     </p>
                   </div>
                 ) : (
@@ -646,7 +755,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             <li
                               key={item.id}
                               className={`group flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-[var(--surface)] ${
-                                isTimerHere ? 'bg-[var(--accent-soft)]/50' : ''
+                                isTimerHere ? 'bg-[var(--accent-soft)]/60' : ''
                               }`}
                             >
                               <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -681,7 +790,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                     <span className="font-mono-tech tabular-nums font-medium">
                                       {item.plannedMinutes} dk
                                     </span>
-                                    {subj ? ` · ${subj.name}` : ''}
+                                    {subj ? ` · ${subj.name.split('(')[0].trim()}` : ''}
                                     {item.note ? ` · ${item.note}` : ''}
                                   </div>
                                 </button>
@@ -759,7 +868,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                       <span className="font-mono-tech tabular-nums">
                                         {item.plannedMinutes} dk
                                       </span>
-                                      {subj ? ` · ${subj.name}` : ''}
+                                      {subj ? ` · ${subj.name.split('(')[0].trim()}` : ''}
                                     </div>
                                   </button>
                                 </div>
@@ -942,16 +1051,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </section>
         </div>
 
-        {/* Right Column: Focus Timer + 3D Desk */}
-        <div className="min-w-0 lg:col-span-5">
-          <FocusTimerCard
+        {/* RIGHT 4 COLS: Lightweight Typographic Timer + Exam Readiness Bars */}
+        <aside className="min-w-0 space-y-4 lg:col-span-4">
+          <CompactTimerCard
             curriculum={curriculum}
             progressMap={progressMap}
             oabtEnabled={settings.oabtEnabled}
             timer={timer}
             elapsedSeconds={elapsedSeconds}
-            dailyCompletionRatio={dailyCompletionRatio}
-            theme={settings.theme}
             onSetMode={onSetTimerMode}
             onSetPomodoroPreset={onSetPomodoroPreset}
             onSwitchPomodoroPhase={onSwitchPomodoroPhase}
@@ -961,8 +1068,88 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             onAddLap={onAddTimerLap}
             onFinishTimer={onFinishTimer}
             onDiscardTimer={onDiscardTimer}
+            onOpen3DStudio={onOpenFocusStudio}
           />
-        </div>
+
+          {/* Exam Readiness Progress Card */}
+          <section className="coach-card p-4 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-[var(--ink)]">
+                Sınav Hazırlık Temposu
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('curriculum')}
+                className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
+              >
+                Yol Haritası
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab('curriculum')}
+              className="block w-full text-left group"
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+                  2027 ALES/1
+                </span>
+                <span className="font-mono-tech tabular-nums text-[11px] text-[var(--muted)]">
+                  {alesDays >= 0 ? `${alesDays} gün` : 'Bitti'} ·{' '}
+                  <strong className="text-[var(--ink)]">%{alesPercent}</strong>
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg)]">
+                <div
+                  className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300"
+                  style={{ transform: `scaleX(${Math.max(0.02, alesPercent / 100)})` }}
+                />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab('curriculum')}
+              className="block w-full text-left group"
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-[var(--ink)] group-hover:text-[var(--sage)] transition-colors">
+                  2027 MEB-AGS-P1
+                </span>
+                <span className="font-mono-tech tabular-nums text-[11px] text-[var(--muted)]">
+                  {agsDays >= 0 ? `${agsDays} gün` : 'Bitti'} ·{' '}
+                  <strong className="text-[var(--ink)]">%{agsPercent}</strong>
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg)]">
+                <div
+                  className="h-full w-full origin-left rounded-full bg-[var(--sage)] transition-transform duration-300"
+                  style={{ transform: `scaleX(${Math.max(0.02, agsPercent / 100)})` }}
+                />
+              </div>
+            </button>
+
+            <div className="grid grid-cols-2 gap-2 border-t border-[var(--line)] pt-3">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('planner')}
+                className="btn-tactile inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--hover)]"
+              >
+                <CalendarDays className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
+                Haftalık Plan
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('pdf')}
+                className="btn-tactile inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--hover)]"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
+                Soru &amp; PDF
+              </button>
+            </div>
+          </section>
+        </aside>
       </div>
     </div>
   );

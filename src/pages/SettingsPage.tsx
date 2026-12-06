@@ -872,8 +872,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onChange={(e) => onUpdateSettings({ theme: e.target.value as 'light' | 'dark' })}
                 className="mt-1 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
               >
-                <option value="light">Sıcak Kağıt (Açık)</option>
-                <option value="dark">Koyu Stüdyo</option>
+                <option value="light">Modern Beyaz (Açık)</option>
+                <option value="dark">Koyu Obsidian</option>
               </select>
             </div>
           </div>

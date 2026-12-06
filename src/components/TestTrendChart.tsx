@@ -77,10 +77,10 @@ export const TestTrendChart: React.FC<TestTrendChartProps> = ({
   const summary = useMemo(() => summarizeTestTrend(points), [points]);
 
   const isDark = theme === 'dark';
-  const strokeColor = isDark ? '#e07a52' : '#b54726';
-  const gridColor = isDark ? '#2c2824' : '#e6e3dc';
-  const axisColor = isDark ? '#a39c92' : '#625e57';
-  const dotFill = isDark ? '#1c1a18' : '#ffffff';
+  const strokeColor = isDark ? '#60a5fa' : '#2563eb';
+  const gridColor = isDark ? '#27272a' : '#e4e4e7';
+  const axisColor = isDark ? '#a1a1aa' : '#71717a';
+  const dotFill = isDark ? '#111113' : '#ffffff';
 
   const activeDelta = metric === 'accuracy' ? summary.accuracyDelta : summary.netDelta;
   const activeAverage = metric === 'accuracy' ? summary.averageAccuracy : summary.averageNet;
