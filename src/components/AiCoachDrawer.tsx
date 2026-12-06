@@ -511,19 +511,19 @@ export const AiCoachDrawer: React.FC<AiCoachDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-[#151210]/55 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[#e4dac8] bg-[#fffdf8] shadow-2xl dark:border-[#302923] dark:bg-[#1f1a17]">
-        <div className="flex items-center justify-between border-b border-[#e4dac8] px-5 py-4 dark:border-[#302923]">
+      <div className="fixed inset-0 bg-[#121110]/55 backdrop-blur-xs" onClick={onClose} />
+      <div className="animate-drawer-in relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[var(--line)] bg-[var(--card)]">
+        <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#231f1b] text-[#e07a52] dark:bg-[#e07a52] dark:text-[#151210]">
-              <Bot className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--cta-bg)] text-[var(--cta-ink)]">
+              <Bot className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-editorial text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
-                AI Çalışma Koçu
+              <h2 className="font-editorial text-base font-semibold text-[var(--ink)]">
+                Kişisel Sınav Koçun
               </h2>
-              <p className="font-mono-tech text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
-                {settings.geminiModels.planner} · Tam Kokpit &amp; Takvim Yazma Aktif
+              <p className="font-mono-tech text-[11px] text-[var(--muted)]">
+                {settings.geminiModels.planner} · Program &amp; Takvim Bağlı
               </p>
             </div>
           </div>

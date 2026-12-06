@@ -235,29 +235,25 @@ export const FocusTimerCard: React.FC<FocusTimerCardProps> = ({
 
   return (
     <>
-      <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e4dac8] bg-[#fffdf8] dark:border-[#302923] dark:bg-[#1f1a17]">
+      <section className="coach-card flex min-w-0 flex-col overflow-hidden">
         {/* Mode bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ece3d3] px-3.5 py-2.5 sm:px-4 sm:py-3 dark:border-[#302923]">
-          <div className="inline-flex items-center gap-1 rounded-xl bg-[#f1eadc] p-0.5 dark:bg-[#171310]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg)] p-0.5">
             <button
               type="button"
               onClick={() => handleSelectTab('stopwatch')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+              className={`btn-tactile inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
                 viewMode === 'stopwatch'
-                  ? 'bg-[#fffdf8] text-[#231f1b] shadow-xs dark:bg-[#e07a52] dark:text-[#151210]'
-                  : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
+                  ? 'border border-[var(--line)] bg-[var(--card)] text-[var(--ink)]'
+                  : 'border border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
               }`}
             >
-              <Timer className="h-3.5 w-3.5" />
+              <Timer className="h-3.5 w-3.5" aria-hidden="true" />
               Kronometre
               {timer.topicId && timer.mode === 'stopwatch' && (
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    timer.isRunning
-                      ? viewMode === 'stopwatch'
-                        ? 'bg-[#b84a27] dark:bg-[#151210]'
-                        : 'bg-[#b84a27] dark:bg-[#e07a52]'
-                      : 'bg-[#8b7f72]'
+                    timer.isRunning ? 'bg-[var(--accent)]' : 'bg-[var(--muted)]'
                   }`}
                 />
               )}
@@ -265,22 +261,18 @@ export const FocusTimerCard: React.FC<FocusTimerCardProps> = ({
             <button
               type="button"
               onClick={() => handleSelectTab('pomodoro')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+              className={`btn-tactile inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
                 viewMode === 'pomodoro'
-                  ? 'bg-[#fffdf8] text-[#231f1b] shadow-xs dark:bg-[#e07a52] dark:text-[#151210]'
-                  : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
+                  ? 'border border-[var(--line)] bg-[var(--card)] text-[var(--ink)]'
+                  : 'border border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
               }`}
             >
-              <Flame className="h-3.5 w-3.5" />
+              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
               Pomodoro
               {timer.topicId && timer.mode === 'pomodoro' && (
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    timer.isRunning
-                      ? viewMode === 'pomodoro'
-                        ? 'bg-[#b84a27] dark:bg-[#151210]'
-                        : 'bg-[#b84a27] dark:bg-[#e07a52]'
-                      : 'bg-[#8b7f72]'
+                    timer.isRunning ? 'bg-[var(--accent)]' : 'bg-[var(--muted)]'
                   }`}
                 />
               )}
@@ -301,10 +293,10 @@ export const FocusTimerCard: React.FC<FocusTimerCardProps> = ({
                         onSetPomodoroPreset(p.work, p.brk);
                         emitEffect('clock_tap');
                       }}
-                      className={`font-mono-tech rounded-lg px-2 py-1 text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
+                      className={`btn-tactile font-mono-tech rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-[#b84a27]/12 text-[#b84a27] dark:bg-[#e07a52]/18 dark:text-[#e07a52]'
-                          : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)]'
                       }`}
                     >
                       {p.label}
@@ -319,16 +311,16 @@ export const FocusTimerCard: React.FC<FocusTimerCardProps> = ({
               onClick={() => setZenOpen(true)}
               aria-label="3D Tam Ekran Odak Modunu Aç"
               title="3D Tam Ekran Odak"
-              className="inline-flex items-center gap-1 rounded-lg border border-[#e4dac8] px-2 py-1 text-[11px] font-semibold text-[#5a5147] transition hover:border-[#b84a27]/50 hover:text-[#b84a27] dark:border-[#3a312a] dark:text-[#b5a99a] dark:hover:border-[#e07a52]/50 dark:hover:text-[#e07a52] whitespace-nowrap shrink-0"
+              className="btn-tactile inline-flex items-center gap-1 rounded-md border border-[var(--line-strong)] px-2 py-1 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--hover)] whitespace-nowrap shrink-0"
             >
-              <Maximize2 className="h-3 w-3" />
+              <Maximize2 className="h-3 w-3" aria-hidden="true" />
               3D Zen
             </button>
           </div>
         </div>
 
         {/* Interactive 3D Walnut Chronometer + Animated Study Owl Stage (Zero backdrop-blur over WebGL) */}
-        <div className="relative border-b border-[#ece3d3] bg-[#f6f1e7] dark:border-[#302923] dark:bg-[#1a1613]">
+        <div className="relative border-b border-[var(--line)] bg-[var(--surface)]">
           <FocusDesk3D
             isRunning={isSessionInView && timer.isRunning}
             isBreak={isBreakPhase}
@@ -535,7 +527,7 @@ export const FocusTimerCard: React.FC<FocusTimerCardProps> = ({
                     id="focus-topic-select"
                     value={effectiveTopicId}
                     onChange={(e) => setSelectedTopicId(e.target.value)}
-                    className="block w-full min-w-0 max-w-full flex-1 rounded-xl border border-[#d7cab6] bg-[#f6f1e7] px-3 py-2.5 text-xs text-[#231f1b] focus:border-[#b84a27] focus:outline-none sm:py-2 dark:border-[#3b322a] dark:bg-[#1a1613] dark:text-[#f4ede3] dark:focus:border-[#e07a52]"
+                    className="w-full min-w-0 max-w-full flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2.5 text-xs leading-5 text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   >
                     {filteredTopics.map((topic) => (
                       <option key={topic.id} value={topic.id}>
@@ -550,9 +542,9 @@ export const FocusTimerCard: React.FC<FocusTimerCardProps> = ({
                       onStartTimer(effectiveTopicId, viewMode);
                       emitEffect('start');
                     }}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#b84a27] px-4 py-2 text-xs font-bold text-[#fffdf8] transition hover:bg-[#9d3c1e] active:scale-[0.99] sm:min-h-0 dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68] whitespace-nowrap shrink-0"
+                    className="btn-primary inline-flex min-h-[40px] items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
                   >
-                    <Play className="h-3.5 w-3.5" />
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
                     Başlat
                   </button>
                 </div>

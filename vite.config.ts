@@ -20,12 +20,12 @@ export default defineConfig({
       ],
       manifest: {
         id: '/',
-        name: '2027 ALES + MEB-AGS Çalışma Kokpiti & PDF Defteri',
-        short_name: 'ALES·AGS',
+        name: 'Koçum — 2027 ALES & MEB-AGS Sınav Koçu',
+        short_name: 'Koçum',
         description:
-          '2027 ALES ve MEB-AGS-P1 sınavları için öncelik sıralı müfredat, Pomodoro ve PDF test çalışma defteri.',
-        theme_color: '#0c0d0d',
-        background_color: '#0c0d0d',
+          '2027 ALES ve MEB-AGS-P1 sınavları için kişisel çalışma koçu: günlük program, haftalık plan, yol haritası, PDF soru çözümü ve performans analizi.',
+        theme_color: '#121110',
+        background_color: '#121110',
         display: 'standalone',
         start_url: '/',
         scope: '/',

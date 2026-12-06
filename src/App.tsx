@@ -287,7 +287,7 @@ export function App() {
   const isFullscreenPdfReader = activeTab === 'pdf' && pdfFullscreen;
 
   return (
-    <div className="flex min-h-screen bg-[#f6f1e7] text-[#231f1b] dark:bg-[#151210] dark:text-[#f4ede3]">
+    <div className="flex min-h-screen bg-[var(--surface)] text-[var(--ink)]">
       {!isFullscreenPdfReader && (
         <Sidebar
           activeTab={activeTab}
@@ -316,20 +316,25 @@ export function App() {
         {/* Sticky Mobile App Header */}
         {!isFullscreenPdfReader && (
           <header
-            className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[#e4dac8] bg-[#f0e8d9]/95 px-3.5 py-2.5 backdrop-blur-sm lg:hidden dark:border-[#302923] dark:bg-[#191512]/95"
+            className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--sidebar)]/95 px-3.5 py-2.5 backdrop-blur-xs lg:hidden"
             style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}
           >
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-[#5a5147] active:bg-[#e5d9c4] dark:text-[#b5a99a] dark:active:bg-[#29231e]"
+              className="btn-tactile flex h-10 w-10 items-center justify-center rounded-lg text-[var(--muted)] active:bg-[var(--hover)]"
               aria-label="Menüyü aç"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <span className="font-editorial truncate text-base font-bold tracking-tight">
-              ALES + MEB-AGS
-            </span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="font-editorial truncate text-lg font-semibold tracking-tight text-[var(--ink)]">
+                Koçum
+              </span>
+              <span className="font-mono-tech rounded border border-[var(--line-strong)] bg-[var(--card)] px-1 py-0.5 text-[9px] font-medium text-[var(--muted)]">
+                2027
+              </span>
+            </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <PWAInstallButton compact />
               <button
@@ -337,20 +342,20 @@ export function App() {
                 onClick={() => (user ? setActiveTab('settings') : void signInWithGoogle())}
                 aria-label={user ? 'Bulut senkronizasyonu aktif' : 'Google ile bulut senkronizasyonu başlat'}
                 title={user ? 'Bulut Senkron Aktif' : 'Google ile Giriş Yap'}
-                className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                className={`btn-tactile flex h-10 w-10 items-center justify-center rounded-lg ${
                   user
-                    ? 'bg-[#2d6a4f]/12 text-[#2d6a4f] dark:bg-[#52b788]/15 dark:text-[#52b788]'
-                    : 'text-[#5a5147] active:bg-[#e5d9c4] dark:text-[#b5a99a] dark:active:bg-[#29231e]'
+                    ? 'bg-[var(--sage-soft)] text-[var(--sage)]'
+                    : 'text-[var(--muted)] active:bg-[var(--hover)]'
                 }`}
               >
-                {user ? <Cloud className="h-4 w-4" /> : <CloudOff className="h-4 w-4" />}
+                {user ? <Cloud className="h-4 w-4" aria-hidden="true" /> : <CloudOff className="h-4 w-4" aria-hidden="true" />}
               </button>
               <button
                 type="button"
                 onClick={() => setAiCoachOpen(true)}
-                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#b84a27] px-2.5 text-xs font-semibold text-[#fffdf8] transition active:scale-[0.98] dark:bg-[#e07a52] dark:text-[#151210] whitespace-nowrap shrink-0"
+                className="btn-primary inline-flex h-10 items-center gap-1.5 px-3 text-xs font-semibold whitespace-nowrap shrink-0"
               >
-                <Bot className="h-3.5 w-3.5" /> Koç
+                <Bot className="h-3.5 w-3.5" aria-hidden="true" /> Koç
               </button>
             </div>
           </header>
@@ -360,7 +365,7 @@ export function App() {
           className={
             isFullscreenPdfReader
               ? 'min-w-0 flex-1'
-              : 'mx-auto w-full max-w-6xl min-w-0 flex-1 px-3.5 pt-4 pb-24 sm:p-6 lg:p-8'
+              : 'mx-auto w-full max-w-5xl min-w-0 flex-1 px-4 pt-5 pb-24 sm:px-6 sm:pt-7 lg:px-10 lg:py-8'
           }
         >
           {activeTab === 'dashboard' && (
@@ -387,6 +392,7 @@ export function App() {
               onFinishTimer={store.finishTimer}
               onDiscardTimer={store.discardTimer}
               onAddPlanItem={store.addWeeklyPlanItem}
+              onUpdatePlanItem={store.updateWeeklyPlanItem}
               onMovePlanItemNextDay={store.movePlanItemToNextDay}
               onDeletePlanItem={store.deleteWeeklyPlanItem}
               onTogglePlanCompleted={(id, completed) =>
@@ -531,17 +537,17 @@ export function App() {
       {!isFullscreenPdfReader && (
         <nav
           aria-label="Mobil alt menü"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e4dac8] bg-[#f0e8d9]/96 backdrop-blur-sm lg:hidden dark:border-[#302923] dark:bg-[#191512]/96"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line)] bg-[var(--sidebar)]/96 backdrop-blur-xs lg:hidden"
           style={{ paddingBottom: 'max(0.35rem, env(safe-area-inset-bottom))' }}
         >
           <div className="mx-auto grid max-w-lg grid-cols-6 px-1 pt-1.5">
             {(
               [
-                { id: 'dashboard', label: 'Bugün', icon: CheckCircle2, badge: todayPendingCount },
-                { id: 'planner', label: 'Takvim', icon: CalendarDays, badge: 0 },
+                { id: 'dashboard', label: 'Program', icon: CheckCircle2, badge: todayPendingCount },
+                { id: 'planner', label: 'Plan', icon: CalendarDays, badge: 0 },
                 { id: 'curriculum', label: 'Müfredat', icon: ListTodo, badge: 0 },
                 { id: 'pdf', label: 'PDF', icon: BookOpen, badge: 0 },
-                { id: 'journal', label: 'Gelişim', icon: LineChart, badge: 0 },
+                { id: 'journal', label: 'Analiz', icon: LineChart, badge: 0 },
                 { id: 'settings', label: 'Ayarlar', icon: Settings, badge: 0 },
               ] as const
             ).map((item) => {
@@ -551,23 +557,22 @@ export function App() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-semibold transition active:scale-95 ${
-                    active
-                      ? 'text-[#b84a27] dark:text-[#e07a52]'
-                      : 'text-[#6c6358] dark:text-[#a69b8d]'
+                  className={`btn-tactile relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-semibold ${
+                    active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
                   }`}
                 >
                   <span
-                    className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${
-                      active ? 'bg-[#b84a27]/12 dark:bg-[#e07a52]/16' : ''
+                    className={`flex h-7 w-10 items-center justify-center rounded-lg transition-colors duration-150 ${
+                      active ? 'bg-[var(--accent-soft)]' : ''
                     }`}
                   >
-                    <Icon className="h-[18px] w-[18px]" />
+                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
                   <span className="truncate">{item.label}</span>
                   {item.badge > 0 && (
-                    <span className="font-mono-tech tabular-nums absolute top-1 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b84a27] px-1 text-[9px] font-bold text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]">
+                    <span className="font-mono-tech tabular-nums absolute top-1 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[9px] font-bold text-white dark:text-[#121110]">
                       {item.badge}
                     </span>
                   )}

@@ -299,47 +299,47 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="animate-panel-enter min-w-0 space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-[30px] leading-tight font-bold tracking-tight text-[#231f1b] dark:text-[#f4ede3]">
-            Haftalık Çalışma Planı
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
+            Haftalık Plan
           </h2>
-          <p className="mt-1 text-xs text-[#6c6358] dark:text-[#a69b8d]">
+          <p className="mt-1 text-xs text-[var(--muted)] sm:text-[13px]">
             Önce Aşama 1 Ortak konular, ardından alan dersleri sırasıyla planlanır.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-xl border border-[#e4dac8] bg-[#fffdf8] px-1.5 py-1 dark:border-[#302923] dark:bg-[#1f1a17]">
+          <div className="flex items-center rounded-lg border border-[var(--line)] bg-[var(--card)] px-1 py-0.5">
             <button
               type="button"
               onClick={() => shiftWeek(-7)}
               aria-label="Önceki hafta"
-              className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
+              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
-            <span className="font-mono-tech tabular-nums px-2.5 text-xs font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+            <span className="font-mono-tech tabular-nums px-2 text-xs font-semibold text-[var(--ink)]">
               {formatTurkishDate(weekStart)} — {formatTurkishDate(addDaysISO(weekStart, 6))}
             </span>
             <button
               type="button"
               onClick={() => shiftWeek(7)}
               aria-label="Sonraki hafta"
-              className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
+              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           <button
             type="button"
             onClick={handlePriorityAutoFill}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#e4dac8] bg-[#fffdf8] px-3.5 py-2 text-xs font-semibold text-[#231f1b] transition hover:border-[#b84a27] dark:border-[#302923] dark:bg-[#1f1a17] dark:text-[#f4ede3] dark:hover:border-[#e07a52] whitespace-nowrap shrink-0"
+            className="btn-tactile inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--hover)] whitespace-nowrap shrink-0"
           >
-            <Wand2 className="h-3.5 w-3.5 text-[#b84a27] dark:text-[#e07a52]" />
+            <Wand2 className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
             Önceliğe Göre Doldur
           </button>
 
@@ -347,36 +347,36 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
             type="button"
             onClick={handleGenerateAiPlan}
             disabled={aiLoading}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#b84a27] px-3.5 py-2 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#9d3c1e] disabled:opacity-50 dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68] whitespace-nowrap shrink-0"
+            className="btn-primary inline-flex min-h-[36px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50 whitespace-nowrap shrink-0"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             {aiLoading ? 'Hazırlanıyor...' : 'AI Plan Öner'}
           </button>
         </div>
-      </div>
+      </header>
 
       {quickFillMsg && (
-        <div className="rounded-xl border border-[#2d6a4f]/30 bg-[#2d6a4f]/10 px-4 py-2.5 text-xs font-medium text-[#2d6a4f] dark:border-[#52b788]/30 dark:bg-[#52b788]/10 dark:text-[#52b788]">
+        <div className="rounded-xl border border-[var(--sage)]/30 bg-[var(--sage-soft)] px-4 py-2.5 text-xs font-medium text-[var(--sage-ink)]">
           {quickFillMsg}
         </div>
       )}
 
       {aiError && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="flex items-start gap-2 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] p-3 text-xs text-[var(--danger)]">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{aiError}</span>
         </div>
       )}
 
       {/* AI Suggestion Preview */}
       {aiMarkdown && (
-        <div className="rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-5 dark:border-[#302923] dark:bg-[#1f1a17]">
+        <div className="coach-card p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
+              <h3 className="text-sm font-semibold text-[var(--ink)]">
                 AI Öncelikli Haftalık Plan Önerisi
               </h3>
-              <p className="text-xs text-[#6c6358] dark:text-[#a69b8d]">
+              <p className="text-xs text-[var(--muted)]">
                 Onaylarsan mevcut planını silmeden eklenir.
               </p>
             </div>
@@ -385,9 +385,9 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                 <button
                   type="button"
                   onClick={applyAiSuggestions}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#b84a27] px-3.5 py-2 text-xs font-semibold text-[#fffdf8] hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210]"
+                  className="btn-primary inline-flex min-h-[34px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold"
                 >
-                  <Check className="h-3.5 w-3.5" />
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   Plana Ekle ({aiSuggestedItems.length})
                 </button>
               )}
@@ -397,7 +397,7 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                   setAiMarkdown(null);
                   setAiSuggestedItems([]);
                 }}
-                className="rounded-xl border border-[#d7cab6] px-3 py-2 text-xs font-medium text-[#5a5147] dark:border-[#3e352d] dark:text-[#b5a99a]"
+                className="btn-tactile rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
               >
                 Kapat
               </button>
@@ -418,49 +418,57 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
           );
           const totalPlanned = dayItems.reduce((acc, i) => acc + i.plannedMinutes, 0);
           const doneCount = dayItems.filter((i) => i.completed).length;
+          const dayStudiedMin = Math.round(
+            logs
+              .filter((l) => l.date === dayISO)
+              .reduce((acc, l) => acc + l.durationSeconds, 0) / 60
+          );
 
           return (
             <section
               key={dayIndex}
-              className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border bg-[#fffdf8] p-4 dark:bg-[#1f1a17] ${
-                isToday
-                  ? 'border-[#b84a27]/55 dark:border-[#e07a52]/55'
-                  : 'border-[#e4dac8] dark:border-[#302923]'
+              className={`coach-card flex min-w-0 flex-col justify-between overflow-hidden p-4 ${
+                isToday ? 'border-[var(--accent)]/60' : ''
               }`}
             >
               <div>
-                <div className="flex items-start justify-between gap-2 border-b border-[#ece3d3] pb-3 dark:border-[#2d2620]">
+                <div className="flex items-start justify-between gap-2 border-b border-[var(--line)] pb-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
+                      <h3 className="text-sm font-semibold text-[var(--ink)]">
                         {dayName}
                       </h3>
                       {isToday && (
-                        <span className="text-[11px] font-semibold text-[#b84a27] dark:text-[#e07a52]">
-                          · Bugün
+                        <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                          Bugün
                         </span>
                       )}
                       {isTomorrow && (
-                        <span className="text-[11px] font-semibold text-[#6c6358] dark:text-[#a69b8d]">
+                        <span className="text-[11px] font-medium text-[var(--muted)]">
                           · Yarın
                         </span>
                       )}
                     </div>
-                    <span className="font-mono-tech text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+                    <span className="font-mono-tech text-[11px] text-[var(--muted)]">
                       {formatTurkishDate(dayISO)}
                     </span>
                   </div>
 
                   <div className="text-right">
-                    <div className="font-mono-tech tabular-nums text-xs font-semibold text-[#b84a27] dark:text-[#e07a52]">
+                    <div className="font-mono-tech tabular-nums text-xs font-semibold text-[var(--ink)]">
                       {totalPlanned > 0 ? `${totalPlanned} dk` : 'Serbest'}
+                      {dayStudiedMin > 0 && (
+                        <span className="ml-1.5 font-normal text-[var(--sage)]">
+                          · {dayStudiedMin} dk odak
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
                       onClick={() => setAddingDay(addingDay === dayIndex ? null : dayIndex)}
-                      className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-[#5a5147] hover:text-[#b84a27] dark:text-[#b5a99a] dark:hover:text-[#e07a52]"
+                      className="btn-tactile mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       Konu Ekle
                     </button>
                   </div>
@@ -468,7 +476,7 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
 
                 {/* Add Topic Form */}
                 {addingDay === dayIndex && (
-                  <div className="mt-3 space-y-2 rounded-xl border border-[#e4dac8] bg-[#f8f3e9] p-3 dark:border-[#302923] dark:bg-[#181411]">
+                  <div className="mt-3 space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
                     <div className="flex gap-1">
                       {(
                         [
@@ -481,10 +489,10 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                           key={p.id}
                           type="button"
                           onClick={() => setPickerPool(p.id)}
-                          className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                          className={`btn-tactile rounded-md px-2.5 py-1 text-[11px] font-semibold ${
                             pickerPool === p.id
-                              ? 'bg-[#b84a27] text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]'
-                              : 'text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]'
+                              ? 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                              : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'
                           }`}
                         >
                           {p.label}
@@ -496,7 +504,7 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                       value={effectiveSelectedTopicId}
                       onChange={(e) => setSelectedTopicId(e.target.value)}
                       aria-label={`${dayName} için konu seç`}
-                      className="w-full max-w-full rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-2 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                      className="w-full max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                     >
                       {poolTopics.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -513,14 +521,14 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                         value={plannedMinutes}
                         onChange={(e) => setPlannedMinutes(Number(e.target.value) || 45)}
                         aria-label="Planlanan süre (dakika)"
-                        className="font-mono-tech w-20 shrink-0 rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2 py-1.5 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                        className="font-mono-tech w-20 shrink-0 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2 py-1.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                       />
                       <input
                         type="text"
                         value={itemNote}
                         onChange={(e) => setItemNote(e.target.value)}
                         placeholder="Kısa odak notu..."
-                        className="min-w-0 flex-1 rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1.5 text-xs text-[#231f1b] placeholder-[#8b7f72] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3] dark:placeholder-[#7d7266]"
+                        className="min-w-0 flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1.5 text-xs text-[var(--ink)] placeholder-[var(--muted)] outline-none focus:border-[var(--accent)]"
                       />
                     </div>
 
@@ -539,17 +547,19 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                         setItemNote('');
                         setAddingDay(null);
                       }}
-                      className="w-full rounded-lg bg-[#b84a27] py-1.5 text-xs font-semibold text-[#fffdf8] hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210]"
+                      className="btn-primary w-full py-2 text-xs font-semibold"
                     >
                       Plana Ekle
                     </button>
                   </div>
                 )}
 
-                {/* Planned Items with Animated Completion */}
-                <div className="mt-3 space-y-2">
+                {/* Planned Items with Tactile Completion */}
+                <div className="mt-3 divide-y divide-[var(--line)]">
                   {dayItems.length === 0 ? (
-                    <p className="py-5 text-center text-xs text-[#8b7f72]">Planlanan konu yok</p>
+                    <p className="py-5 text-center text-xs text-[var(--muted)]">
+                      Planlanan konu yok
+                    </p>
                   ) : (
                     dayItems.map((item) => {
                       const topic = topicMap.get(item.topicId);
@@ -557,22 +567,21 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                       return (
                         <div
                           key={item.id}
-                          className={`group relative overflow-hidden rounded-xl border p-3 text-xs transition-all duration-300 ${
-                            item.completed
-                              ? 'border-[#2d6a4f]/35 bg-[#2d6a4f]/[0.07] dark:border-[#52b788]/35 dark:bg-[#52b788]/[0.08]'
-                              : 'border-[#e4dac8] bg-[#f8f3e9] hover:border-[#b84a27]/45 dark:border-[#302923] dark:bg-[#181411] dark:hover:border-[#e07a52]/45'
+                          className={`group relative overflow-hidden py-2.5 text-xs transition-colors first:pt-1 last:pb-0 ${
+                            item.completed ? 'opacity-80' : ''
                           }`}
                         >
                           {justCompleted && (
                             <div
                               aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#2d6a4f]/30 via-[#e07a52]/20 to-transparent animate-card-sweep"
+                              className="pointer-events-none absolute inset-0 rounded-lg bg-[var(--sage-soft)] animate-card-sweep"
                             />
                           )}
 
-                          <div className="relative z-10 flex items-start justify-between gap-2">
-                            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                          <div className="relative z-10 flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
                               <AnimatedTaskCheck
+                                size="sm"
                                 checked={item.completed}
                                 onToggle={() => handleToggleItemComplete(item)}
                                 ariaLabel={`${topic?.title ?? 'Konu'} tamamlama durumu`}
@@ -583,15 +592,15 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                                 className="min-w-0 flex-1 text-left"
                               >
                                 <div
-                                  className={`font-semibold transition-colors ${
+                                  className={`truncate text-[13px] font-semibold transition-colors ${
                                     item.completed
-                                      ? 'text-[#2d6a4f] dark:text-[#52b788]'
-                                      : 'text-[#231f1b] dark:text-[#f4ede3]'
+                                      ? 'text-[var(--muted)] line-through'
+                                      : 'text-[var(--ink)]'
                                   }`}
                                 >
                                   {topic?.title ?? 'Konu'}
                                 </div>
-                                <div className="mt-0.5 text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+                                <div className="mt-0.5 truncate text-[11px] text-[var(--muted)]">
                                   <span className="font-mono-tech tabular-nums">
                                     {item.plannedMinutes} dk
                                   </span>
@@ -607,10 +616,10 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                                   type="button"
                                   onClick={() => onStartTimer(topic.id)}
                                   aria-label={`${topic.title} çalışmaya başla`}
-                                  title="Odak Kronometresini Başlat"
-                                  className="rounded-lg p-1.5 text-[#b84a27] hover:bg-[#b84a27]/12 dark:text-[#e07a52] dark:hover:bg-[#e07a52]/15"
+                                  title="Odak Oturumu Başlat"
+                                  className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--accent)] hover:bg-[var(--accent-soft)]"
                                 >
-                                  <Play className="h-3.5 w-3.5" />
+                                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                               )}
                               {!item.completed && (
@@ -619,9 +628,9 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                                   onClick={() => onMovePlanItemNextDay(item.id)}
                                   aria-label={`${topic?.title ?? 'Konu'} sonraki güne aktar`}
                                   title="Sonraki Güne Aktar"
-                                  className="rounded-lg p-1.5 text-[#8b7f72] hover:bg-[#ebe2d2] hover:text-[#231f1b] dark:hover:bg-[#29231e] dark:hover:text-[#f4ede3]"
+                                  className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                                 >
-                                  <ArrowRight className="h-3.5 w-3.5" />
+                                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                               )}
                               <button
@@ -629,9 +638,9 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
                                 onClick={() => onDeletePlanItem(item.id)}
                                 aria-label={`${topic?.title ?? 'Konu'} plandan sil`}
                                 title="Sil"
-                                className="rounded-lg p-1.5 text-[#8b7f72] hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                                className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
@@ -643,9 +652,9 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
               </div>
 
               {dayItems.length > 0 && (
-                <div className="mt-3 flex items-center justify-between border-t border-[#ece3d3] pt-2.5 text-[11px] text-[#6c6358] dark:border-[#2d2620] dark:text-[#a69b8d]">
+                <div className="mt-3 flex items-center justify-between border-t border-[var(--line)] pt-2.5 text-[11px] text-[var(--muted)]">
                   <span>İlerleme</span>
-                  <span className="font-mono-tech tabular-nums font-semibold text-[#2d6a4f] dark:text-[#52b788]">
+                  <span className="font-mono-tech tabular-nums font-semibold text-[var(--sage)]">
                     {doneCount}/{dayItems.length} bitti
                   </span>
                 </div>

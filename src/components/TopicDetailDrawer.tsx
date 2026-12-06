@@ -243,34 +243,34 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-[#151210]/55 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-[#e4dac8] bg-[#fffdf8] shadow-2xl dark:border-[#302923] dark:bg-[#1f1a17]">
+      <div className="fixed inset-0 bg-[#121110]/50" onClick={onClose} />
+      <div className="animate-drawer-in relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-[var(--line)] bg-[var(--card)]">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#e4dac8] px-6 py-4 dark:border-[#302923]">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-6 py-4">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#6c6358] dark:text-[#a69b8d]">
-              <span className="font-semibold text-[#b84a27] dark:text-[#e07a52]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+              <span className="font-semibold text-[var(--accent)]">
                 {examLabel}
               </span>
               <span aria-hidden="true">·</span>
               <span className="truncate">{subject?.name ?? ''}</span>
             </div>
-            <h2 className="font-editorial mt-1 text-lg font-bold tracking-tight text-[#231f1b] dark:text-[#f4ede3]">
+            <h2 className="font-editorial mt-1 text-lg font-semibold tracking-tight text-[var(--ink)]">
               {topic.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
+            className="btn-tactile flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
             aria-label="Kapat"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Clean 4-tab bar */}
-        <div className="flex gap-1 overflow-x-auto border-b border-[#e4dac8] bg-[#f8f3e9] px-6 py-2 dark:border-[#302923] dark:bg-[#181411]">
+        <div className="flex gap-1 overflow-x-auto border-b border-[var(--line)] bg-[var(--surface)] px-6 py-2">
           {[
             { id: 'overview', label: 'Konu & Tekrar' },
             { id: 'tests', label: `Testler (${topicTests.length})` },
@@ -281,10 +281,10 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
               key={t.id}
               type="button"
               onClick={() => setDrawerTab(t.id as typeof drawerTab)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+              className={`btn-tactile rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
                 drawerTab === t.id
-                  ? 'bg-[#b84a27] text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]'
-                  : 'text-[#5a5147] hover:bg-[#ebe2d2] dark:text-[#b5a99a] dark:hover:bg-[#29231e]'
+                  ? 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                  : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'
               }`}
             >
               {t.label}
@@ -297,8 +297,8 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
           {drawerTab === 'overview' && (
             <div className="space-y-5">
               {/* Simple 3-state progress + Timer button */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4dac8] pb-4 dark:border-[#302923]">
-                <div className="inline-flex rounded-xl border border-[#e4dac8] bg-[#f8f3e9] p-1 dark:border-[#302923] dark:bg-[#181411]">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+                <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1">
                   {SIMPLE_STATES.map((st) => {
                     const active = normalizedStatus === st.value;
                     return (
@@ -306,12 +306,12 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
                         key={st.value}
                         type="button"
                         onClick={() => onUpdateStatus(topic.id, st.value)}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                        className={`btn-tactile rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
                           active
                             ? st.value === 'completed_pending_review'
-                              ? 'bg-[#2d6a4f] text-[#fffdf8] dark:bg-[#52b788] dark:text-[#151210]'
-                              : 'bg-[#b84a27] text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]'
-                            : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
+                              ? 'bg-[var(--sage)] text-white dark:text-[#121110]'
+                              : 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                            : 'text-[var(--muted)] hover:text-[var(--ink)]'
                         }`}
                       >
                         {st.label}
@@ -321,17 +321,17 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="font-mono-tech tabular-nums inline-flex items-center gap-1.5 text-xs font-medium text-[#6c6358] dark:text-[#a69b8d]">
-                    <Clock className="h-3.5 w-3.5 text-[#b84a27] dark:text-[#e07a52]" />
+                  <span className="font-mono-tech tabular-nums inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]">
+                    <Clock className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
                     {formatDuration(progress.totalStudySeconds)}
                   </span>
                   <button
                     type="button"
                     onClick={() => onStartTimer(topic.id)}
                     disabled={isTimerActiveHere}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#b84a27] px-3.5 py-2 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#9d3c1e] disabled:opacity-50 dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68] whitespace-nowrap shrink-0"
+                    className="btn-primary inline-flex min-h-[36px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
-                    <Play className="h-3.5 w-3.5" />
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
                     {isTimerActiveHere ? 'Kronometre Aktif' : 'Odaklan'}
                   </button>
                 </div>

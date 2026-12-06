@@ -9,6 +9,8 @@ import {
   ImagePlus,
   X,
   ChevronRight,
+  RotateCcw,
+  BookOpen,
 } from 'lucide-react';
 import {
   ActiveTimerState,
@@ -29,6 +31,7 @@ import {
   addDaysISO,
   formatDuration,
   formatTurkishDate,
+  getMondayOfWeekISO,
   getTodayISO,
 } from '../utils/dateUtils';
 import { getEndOfDayReviewItems } from '../utils/priorityEngine';
@@ -60,6 +63,7 @@ interface DashboardPageProps {
   onFinishTimer: (desc: string, evaluation: StudyLogEntry['evaluation']) => void;
   onDiscardTimer: () => void;
   onAddPlanItem: (item: Omit<WeeklyPlanItem, 'id' | 'createdAt'>) => void;
+  onUpdatePlanItem: (id: string, patch: Partial<WeeklyPlanItem>) => void;
   onMovePlanItemNextDay: (id: string) => void;
   onDeletePlanItem: (id: string) => void;
   onTogglePlanCompleted: (id: string, completed: boolean) => void;
@@ -96,6 +100,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onFinishTimer,
   onDiscardTimer,
   onAddPlanItem,
+  onUpdatePlanItem,
   onMovePlanItemNextDay,
   onDeletePlanItem,
   onTogglePlanCompleted,
@@ -111,9 +116,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [quickMinutes, setQuickMinutes] = useState<number>(45);
   const [quickNote, setQuickNote] = useState<string>('');
   const [photoAiOpen, setPhotoAiOpen] = useState(false);
+  const [overdueExpanded, setOverdueExpanded] = useState(false);
 
   const todayISO = getTodayISO();
   const tomorrowISO = addDaysISO(todayISO, 1);
+  const currentWeekStart = getMondayOfWeekISO();
 
   const visibleSubjects = useMemo(
     () => curriculum.subjects.filter((s) => settings.oabtEnabled || !s.isOabt),
@@ -161,6 +168,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       }));
   }, [visibleTopics, progressMap, subjectMap, todayISO]);
 
+  const overduePlanItems = useMemo(
+    () =>
+      weeklyPlans
+        .filter((p) => !p.completed && addDaysISO(p.weekStart, p.dayIndex) < todayISO)
+        .sort((a, b) =>
+          addDaysISO(b.weekStart, b.dayIndex).localeCompare(addDaysISO(a.weekStart, a.dayIndex))
+        ),
+    [weeklyPlans, todayISO]
+  );
+
   const todayPlanItems = useMemo(
     () => weeklyPlans.filter((p) => addDaysISO(p.weekStart, p.dayIndex) === todayISO),
     [weeklyPlans, todayISO]
@@ -169,6 +186,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const tomorrowPlanItems = useMemo(
     () => weeklyPlans.filter((p) => addDaysISO(p.weekStart, p.dayIndex) === tomorrowISO),
     [weeklyPlans, tomorrowISO]
+  );
+
+  const thisWeekItems = useMemo(
+    () => weeklyPlans.filter((p) => p.weekStart === currentWeekStart),
+    [weeklyPlans, currentWeekStart]
+  );
+
+  const thisWeekCompletedCount = useMemo(
+    () => thisWeekItems.filter((p) => p.completed).length,
+    [thisWeekItems]
   );
 
   const todayCompletedCount = useMemo(
@@ -191,7 +218,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     [logs, todayISO]
   );
 
-  // Quick-add topic options based on selected pool (Ortak / ALES / AGS)
   const quickTopicOptions = useMemo(() => {
     return visibleTopics.filter((t) => t.pool === quickPool);
   }, [quickPool, visibleTopics]);
@@ -217,6 +243,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setQuickNote('');
   };
 
+  const handleMoveOverdueToToday = (itemId: string) => {
+    const todaySlot = getWeekSlotForISO(todayISO);
+    onUpdatePlanItem(itemId, {
+      weekStart: todaySlot.weekStart,
+      dayIndex: todaySlot.dayIndex,
+    });
+  };
+
+  const handleMoveAllOverdueToToday = () => {
+    const todaySlot = getWeekSlotForISO(todayISO);
+    for (const item of overduePlanItems) {
+      onUpdatePlanItem(item.id, {
+        weekStart: todaySlot.weekStart,
+        dayIndex: todaySlot.dayIndex,
+      });
+    }
+    setOverdueExpanded(false);
+  };
+
   const activeDayItems = activeSmartTab === 'tomorrow' ? tomorrowPlanItems : todayPlanItems;
   const openTasks = useMemo(
     () => activeDayItems.filter((item) => !item.completed),
@@ -228,178 +273,265 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   );
 
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-6">
-      {/* Top Exam Countdown Strip (ALES/1 & MEB-AGS-P1) — compact 2-col even on 360px phones */}
-      <section aria-label="Sınav geri sayımı" className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-        <div className="flex min-w-0 flex-col justify-between gap-2 rounded-2xl border border-[#e4dac8] bg-[#fffdf8] px-3.5 py-3 shadow-[0_1px_2px_rgba(35,31,27,0.03)] sm:flex-row sm:items-center sm:gap-4 sm:px-5 sm:py-4 dark:border-[#302923] dark:bg-[#1f1a17]">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-1.5">
-              <span className="font-editorial text-sm font-bold text-[#231f1b] sm:text-base dark:text-[#f4ede3]">
-                ALES/1
+    <div className="animate-panel-enter min-w-0 space-y-6">
+      {/* Editorial Coach Page Header + Inline Exam Targets */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
+            Günlük Program
+          </h2>
+          <p className="mt-1 text-xs text-[var(--muted)] sm:text-[13px]">
+            {formatTurkishDate(todayISO)} ·{' '}
+            {todayPendingCount > 0 ? (
+              <span>
+                Bugün odaklanacağın{' '}
+                <strong className="font-mono-tech tabular-nums font-semibold text-[var(--ink)]">
+                  {todayPendingCount}
+                </strong>{' '}
+                aktif görev
+                {pendingReviewCount > 0 ? ` ve ${pendingReviewCount} tekrar` : ''} var.
               </span>
-              <span className="font-mono-tech text-[10px] text-[#6c6358] sm:text-[11px] dark:text-[#a69b8d]">
-                {formatTurkishDate(settings.alesDate)}
+            ) : todayPlanItems.length > 0 ? (
+              <span className="font-medium text-[var(--sage)]">
+                Bugünün tüm planını tamamladın.
               </span>
-            </div>
-            <div className="mt-2 flex items-center gap-2">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#ebe2d2] dark:bg-[#2d2620]">
-                <div
-                  className="h-full w-full origin-left rounded-full bg-[#b84a27] transition-transform duration-300 dark:bg-[#e07a52]"
-                  style={{ transform: `scaleX(${alesPercent / 100})` }}
-                />
-              </div>
-              <span className="font-mono-tech tabular-nums text-[10px] font-semibold text-[#6c6358] sm:text-[11px] dark:text-[#a69b8d]">
-                %{alesPercent}
-              </span>
-            </div>
-          </div>
+            ) : (
+              <span>Aşağıdan bugünün ilk çalışma görevini ekle.</span>
+            )}
+          </p>
+        </div>
 
-          <div className="flex items-baseline gap-1 sm:block sm:shrink-0 sm:text-right">
-            <div className="font-mono-tech tabular-nums text-xl leading-none font-bold text-[#b84a27] sm:text-2xl dark:text-[#e07a52]">
-              {alesDays >= 0 ? alesDays : 0}
-            </div>
-            <div className="text-[10px] font-medium text-[#6c6358] sm:mt-1 sm:text-[11px] dark:text-[#a69b8d]">
-              {alesDays >= 0 ? 'gün kaldı' : 'geçti'}
-            </div>
+        {/* Compact Inline Exam Countdown Strip */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('curriculum')}
+            className="btn-tactile inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-xs hover:border-[var(--line-strong)]"
+            title={`ALES/1 · ${formatTurkishDate(settings.alesDate)}`}
+          >
+            <span className="font-semibold text-[var(--ink)]">ALES/1</span>
+            <span className="font-mono-tech tabular-nums font-semibold text-[var(--accent)]">
+              {alesDays >= 0 ? `${alesDays}g` : 'Bitti'}
+            </span>
+            <span className="font-mono-tech tabular-nums text-[11px] text-[var(--muted)]">
+              %{alesPercent}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('curriculum')}
+            className="btn-tactile inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-xs hover:border-[var(--line-strong)]"
+            title={`MEB-AGS-P1 · ${formatTurkishDate(settings.agsDate)}`}
+          >
+            <span className="font-semibold text-[var(--ink)]">MEB-AGS</span>
+            <span className="font-mono-tech tabular-nums font-semibold text-[var(--sage)]">
+              {agsDays >= 0 ? `${agsDays}g` : 'Bitti'}
+            </span>
+            <span className="font-mono-tech tabular-nums text-[11px] text-[var(--muted)]">
+              %{agsPercent}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('planner')}
+            className="btn-tactile inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--line-strong)] whitespace-nowrap"
+          >
+            <CalendarDays className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
+            <span>Haftalık Plan</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Flat 4-Column Hairline Status Strip (Single Card, No Nested Boxes) */}
+      <section
+        aria-label="Günlük çalışma özeti"
+        className="coach-card grid grid-cols-2 divide-x divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-4 sm:divide-y-0"
+      >
+        <button
+          type="button"
+          onClick={() => overduePlanItems.length > 0 && setOverdueExpanded((v) => !v)}
+          className={`px-4 py-3 text-left transition-colors ${
+            overduePlanItems.length > 0 ? 'hover:bg-[var(--hover)] cursor-pointer' : 'cursor-default'
+          }`}
+        >
+          <div className="text-[11px] font-medium text-[var(--muted)]">Geciken</div>
+          <div
+            className={`font-mono-tech tabular-nums mt-1 text-xl font-semibold ${
+              overduePlanItems.length > 0 ? 'text-[var(--danger)]' : 'text-[var(--ink)]'
+            }`}
+          >
+            {overduePlanItems.length}
+          </div>
+        </button>
+
+        <div className="px-4 py-3">
+          <div className="text-[11px] font-medium text-[var(--muted)]">Bugün</div>
+          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
+            {todayCompletedCount}
+            <span className="text-sm font-normal text-[var(--muted)]">/{todayPlanItems.length}</span>
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-col justify-between gap-2 rounded-2xl border border-[#e4dac8] bg-[#fffdf8] px-3.5 py-3 shadow-[0_1px_2px_rgba(35,31,27,0.03)] sm:flex-row sm:items-center sm:gap-4 sm:px-5 sm:py-4 dark:border-[#302923] dark:bg-[#1f1a17]">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-1.5">
-              <span className="font-editorial text-sm font-bold text-[#231f1b] sm:text-base dark:text-[#f4ede3]">
-                MEB-AGS-P1
-              </span>
-              <span className="font-mono-tech text-[10px] text-[#6c6358] sm:text-[11px] dark:text-[#a69b8d]">
-                {formatTurkishDate(settings.agsDate)}
-              </span>
-            </div>
-            <div className="mt-2 flex items-center gap-2">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#ebe2d2] dark:bg-[#2d2620]">
-                <div
-                  className="h-full w-full origin-left rounded-full bg-[#2d6a4f] transition-transform duration-300 dark:bg-[#52b788]"
-                  style={{ transform: `scaleX(${agsPercent / 100})` }}
-                />
-              </div>
-              <span className="font-mono-tech tabular-nums text-[10px] font-semibold text-[#6c6358] sm:text-[11px] dark:text-[#a69b8d]">
-                %{agsPercent}
-              </span>
-            </div>
+        <div className="px-4 py-3">
+          <div className="text-[11px] font-medium text-[var(--muted)]">Bu Hafta</div>
+          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
+            {thisWeekCompletedCount}
+            <span className="text-sm font-normal text-[var(--muted)]">/{thisWeekItems.length}</span>
           </div>
+        </div>
 
-          <div className="flex items-baseline gap-1 sm:block sm:shrink-0 sm:text-right">
-            <div className="font-mono-tech tabular-nums text-xl leading-none font-bold text-[#2d6a4f] sm:text-2xl dark:text-[#52b788]">
-              {agsDays >= 0 ? agsDays : 0}
-            </div>
-            <div className="text-[10px] font-medium text-[#6c6358] sm:mt-1 sm:text-[11px] dark:text-[#a69b8d]">
-              {agsDays >= 0 ? 'gün kaldı' : 'geçti'}
-            </div>
+        <div className="px-4 py-3">
+          <div className="text-[11px] font-medium text-[var(--muted)]">Bugün Odak</div>
+          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--sage)]">
+            {formatDuration(todayStudiedSeconds)}
           </div>
         </div>
       </section>
 
-      {/* Editorial Warm Paper ToDo Header */}
-      <header className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-2xl leading-tight font-bold tracking-tight text-[#231f1b] sm:text-[28px] dark:text-[#f4ede3]">
-            Bugün
-          </h2>
-          <p className="mt-0.5 text-[11px] text-[#6c6358] sm:mt-1 sm:text-xs dark:text-[#a69b8d]">
-            {formatTurkishDate(todayISO)} ·{' '}
-            <span className="font-mono-tech tabular-nums font-semibold text-[#231f1b] dark:text-[#f4ede3]">
-              {todayCompletedCount}/{todayPlanItems.length}
-            </span>{' '}
-            görev · Odak:{' '}
-            <span className="font-mono-tech tabular-nums font-semibold text-[#231f1b] dark:text-[#f4ede3]">
-              {formatDuration(todayStudiedSeconds)}
-            </span>
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onNavigateTab('planner')}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#e4dac8] bg-[#fffdf8] px-2.5 py-1.5 text-[11px] font-semibold text-[#231f1b] transition hover:border-[#b84a27]/50 hover:text-[#b84a27] sm:px-3 sm:text-xs dark:border-[#302923] dark:bg-[#1f1a17] dark:text-[#f4ede3] dark:hover:border-[#e07a52]/50 dark:hover:text-[#e07a52] whitespace-nowrap shrink-0"
-        >
-          <CalendarDays className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Haftalık</span> Takvim
-        </button>
-      </header>
-
-      {/* Main 2-Column ToDo Workspace: Clean ToDo Sheet (Left) + 3D Focus Chronometer & Owl Mascot (Right) */}
-      <div className="grid min-w-0 gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
-        {/* Left Column: Primary ToDo Sheet */}
+      {/* Main 2-Column Coach Workspace: Task Sheet (Left) + Focus Session (Right) */}
+      <div className="grid min-w-0 gap-6 lg:grid-cols-12 lg:items-start">
         <div className="min-w-0 space-y-4 lg:col-span-7">
-          <section className="min-w-0 overflow-hidden rounded-2xl border border-[#e4dac8] bg-[#fffdf8] shadow-[0_1px_2px_rgba(35,31,27,0.03)] dark:border-[#302923] dark:bg-[#1f1a17]">
-            {/* Smart List Segmented Tabs */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ece3d3] px-3.5 py-2.5 sm:px-4 sm:py-3 dark:border-[#2d2620]">
+          {/* Overdue Carry-Over Strip (appears only when prior days have unfinished items) */}
+          {overduePlanItems.length > 0 && (
+            <section className="overflow-hidden rounded-xl border border-[var(--danger)]/25 bg-[var(--danger-soft)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                <button
+                  type="button"
+                  onClick={() => setOverdueExpanded((v) => !v)}
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--danger)]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Önceki günlerden tamamlanmayan{' '}
+                    <strong className="font-mono-tech tabular-nums">{overduePlanItems.length}</strong>{' '}
+                    görev var
+                  </span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleMoveAllOverdueToToday}
+                    className="btn-tactile rounded-md bg-[var(--danger)] px-2.5 py-1 text-[11px] font-semibold text-white dark:text-[#121110]"
+                  >
+                    Hepsini Bugüne Al
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOverdueExpanded((v) => !v)}
+                    className="btn-tactile rounded-md px-2 py-1 text-[11px] font-semibold text-[var(--danger)] hover:bg-black/5 dark:hover:bg-white/5"
+                  >
+                    {overdueExpanded ? 'Gizle' : 'İncele'}
+                  </button>
+                </div>
+              </div>
+
+              {overdueExpanded && (
+                <ul className="divide-y divide-[var(--danger)]/15 border-t border-[var(--danger)]/15 bg-[var(--card)]">
+                  {overduePlanItems.map((item) => {
+                    const topic = topicMap.get(item.topicId);
+                    const itemDate = addDaysISO(item.weekStart, item.dayIndex);
+                    return (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-semibold text-[var(--ink)]">
+                            {topic?.title ?? 'Konu'}
+                          </div>
+                          <div className="font-mono-tech tabular-nums text-[11px] text-[var(--muted)]">
+                            {formatTurkishDate(itemDate)} · {item.plannedMinutes} dk
+                            {item.note ? ` · ${item.note}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveOverdueToToday(item.id)}
+                            className="btn-tactile rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--ink)]"
+                          >
+                            Bugüne Al
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeletePlanItem(item.id)}
+                            aria-label="Geciken görevi sil"
+                            className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:text-[var(--danger)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {/* Primary To-Do Sheet */}
+          <section className="coach-card min-w-0 overflow-hidden">
+            {/* Segmented View Tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
               <div
                 role="tablist"
                 aria-label="Görev görünümleri"
-                className="inline-flex max-w-full items-center gap-1 rounded-xl bg-[#f3ecdf] p-1 dark:bg-[#171310]"
+                className="inline-flex max-w-full items-center gap-1 rounded-lg bg-[var(--bg)] p-1"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeSmartTab === 'today'}
-                  onClick={() => setActiveSmartTab('today')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
-                    activeSmartTab === 'today'
-                      ? 'bg-[#b84a27] text-[#fffdf8] shadow-xs dark:bg-[#e07a52] dark:text-[#151210]'
-                      : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
-                  }`}
-                >
-                  Bugün
-                  <span className="font-mono-tech tabular-nums text-[11px] opacity-85">
-                    {todayPendingCount}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeSmartTab === 'tomorrow'}
-                  onClick={() => setActiveSmartTab('tomorrow')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
-                    activeSmartTab === 'tomorrow'
-                      ? 'bg-[#b84a27] text-[#fffdf8] shadow-xs dark:bg-[#e07a52] dark:text-[#151210]'
-                      : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
-                  }`}
-                >
-                  Yarın
-                  <span className="font-mono-tech tabular-nums text-[11px] opacity-85">
-                    {tomorrowPlanItems.length}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeSmartTab === 'reviews'}
-                  onClick={() => setActiveSmartTab('reviews')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
-                    activeSmartTab === 'reviews'
-                      ? 'bg-[#b84a27] text-[#fffdf8] shadow-xs dark:bg-[#e07a52] dark:text-[#151210]'
-                      : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
-                  }`}
-                >
-                  Tekrarlar
-                  <span className="font-mono-tech tabular-nums text-[11px] opacity-85">
-                    {pendingReviewCount}
-                  </span>
-                </button>
+                {(
+                  [
+                    { id: 'today', label: 'Bugün', count: todayPendingCount },
+                    { id: 'tomorrow', label: 'Yarın', count: tomorrowPlanItems.length },
+                    { id: 'reviews', label: 'Tekrarlar', count: pendingReviewCount },
+                  ] as const
+                ).map((tab) => {
+                  const active = activeSmartTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveSmartTab(tab.id)}
+                      className={`btn-tactile inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[var(--card)] text-[var(--ink)] border border-[var(--line)]'
+                          : 'border border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        className={`font-mono-tech tabular-nums text-[11px] ${
+                          active ? 'text-[var(--accent)]' : 'opacity-75'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigateTab('pdf')}
+                className="btn-tactile inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              >
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Soru &amp; PDF</span>
+              </button>
             </div>
 
-            {/* Inline Quick-Add Composer (for Bugün and Yarın) */}
+            {/* Inline Quick-Add Bar */}
             {(activeSmartTab === 'today' || activeSmartTab === 'tomorrow') && (
               <form
                 onSubmit={handleQuickAdd}
-                className="min-w-0 border-b border-[#ece3d3] bg-[#f8f3e9] px-3.5 py-3 sm:px-4 dark:border-[#2d2620] dark:bg-[#181411]"
+                className="min-w-0 border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  {/* Pool selector */}
-                  <div className="inline-flex rounded-lg bg-[#ebe2d2] p-0.5 text-[11px] dark:bg-[#231e19]">
+                  <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--card)] p-0.5 text-[11px]">
                     {(
                       [
                         { id: 'common', label: 'Ortak' },
@@ -411,10 +543,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setQuickPool(opt.id)}
-                        className={`rounded-md px-2.5 py-1 font-semibold transition whitespace-nowrap shrink-0 ${
+                        className={`btn-tactile rounded px-2.5 py-1 font-semibold whitespace-nowrap shrink-0 ${
                           quickPool === opt.id
-                            ? 'bg-[#fffdf8] text-[#231f1b] shadow-2xs dark:bg-[#322b25] dark:text-[#f4ede3]'
-                            : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
+                            ? 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                            : 'text-[var(--muted)] hover:text-[var(--ink)]'
                         }`}
                       >
                         {opt.label}
@@ -422,17 +554,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     ))}
                   </div>
 
-                  {/* Duration presets */}
-                  <div className="inline-flex items-center gap-0.5 sm:gap-1">
+                  <div className="inline-flex items-center gap-1">
                     {DURATION_OPTIONS.map((mins) => (
                       <button
                         key={mins}
                         type="button"
                         onClick={() => setQuickMinutes(mins)}
-                        className={`font-mono-tech tabular-nums rounded-md px-2 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 ${
+                        className={`btn-tactile font-mono-tech tabular-nums rounded-md px-2 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                           quickMinutes === mins
-                            ? 'bg-[#b84a27]/12 text-[#b84a27] dark:bg-[#e07a52]/20 dark:text-[#e07a52]'
-                            : 'text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'text-[var(--muted)] hover:bg-[var(--hover)]'
                         }`}
                       >
                         {mins}d
@@ -441,75 +572,81 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </div>
                 </div>
 
-                <div className="mt-2.5 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-12">
+                <div className="mt-2.5 space-y-2">
                   <select
                     aria-label="Eklenecek konu"
                     value={effectiveQuickTopicId}
                     onChange={(e) => setQuickTopicId(e.target.value)}
-                    className="sm:col-span-6 block w-full min-w-0 max-w-full rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-3 py-2.5 text-xs font-medium text-[#231f1b] outline-none transition focus:border-[#b84a27] sm:py-2 dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3] dark:focus:border-[#e07a52]"
+                    className="w-full min-w-0 max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-2.5 text-xs leading-5 font-medium text-[var(--ink)] outline-none transition-colors focus:border-[var(--accent)]"
                   >
                     {quickTopicOptions.map((topic) => {
                       const subj = subjectMap.get(topic.subjectId);
+                      const shortSubj = subj ? subj.name.split('(')[0].split('—')[0].trim() : '';
                       return (
                         <option key={topic.id} value={topic.id}>
-                          {subj ? `${subj.name} — ` : ''}
+                          {shortSubj ? `${shortSubj} · ` : ''}
                           {topic.title}
                         </option>
                       );
                     })}
                   </select>
 
-                  <input
-                    type="text"
-                    value={quickNote}
-                    onChange={(e) => setQuickNote(e.target.value)}
-                    placeholder={
-                      activeSmartTab === 'tomorrow'
-                        ? 'Yarın için kısa görev notu (isteğe bağlı)...'
-                        : 'Kısa görev notu (örn: 2 test çöz)...'
-                    }
-                    className="sm:col-span-4 block w-full min-w-0 rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-3 py-2.5 text-xs text-[#231f1b] placeholder-[#8b7f72] outline-none transition focus:border-[#b84a27] sm:py-2 dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3] dark:placeholder-[#7d7266] dark:focus:border-[#e07a52]"
-                  />
+                  <div className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="text"
+                      value={quickNote}
+                      onChange={(e) => setQuickNote(e.target.value)}
+                      placeholder={
+                        activeSmartTab === 'tomorrow'
+                          ? 'Yarın için kısa not (isteğe bağlı)...'
+                          : 'Kısa görev notu (örn: 2 test çöz, yanlışlara bak)...'
+                      }
+                      className="block h-10 min-w-0 flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 text-xs text-[var(--ink)] placeholder-[var(--muted)] outline-none transition-colors focus:border-[var(--accent)]"
+                    />
 
-                  <button
-                    type="submit"
-                    className="sm:col-span-2 inline-flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl bg-[#b84a27] px-3 py-2 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#9d3c1e] active:scale-[0.99] sm:min-h-0 dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68] whitespace-nowrap shrink-0"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Ekle
-                  </button>
+                    <button
+                      type="submit"
+                      className="btn-primary inline-flex h-10 items-center justify-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Ekle</span>
+                    </button>
+                  </div>
                 </div>
               </form>
             )}
 
-            {/* Tab 1 & 2: Bugün / Yarın Hairline ToDo List */}
+            {/* Open & Completed To-Do Rows */}
             {(activeSmartTab === 'today' || activeSmartTab === 'tomorrow') && (
               <div>
                 {activeDayItems.length === 0 ? (
                   <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-                    <p className="text-sm font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+                    <p className="text-sm font-semibold text-[var(--ink)]">
                       {activeSmartTab === 'today'
                         ? 'Bugün için görev listen boş'
                         : 'Yarın için henüz görev eklenmemiş'}
                     </p>
-                    <p className="mt-1 max-w-sm text-xs text-[#6c6358] dark:text-[#a69b8d]">
-                      Yukarıdan Ortak, ALES veya AGS havuzundan konu seçip tek tıkla ekleyebilirsin.
+                    <p className="mt-1 max-w-sm text-xs text-[var(--muted)]">
+                      Yukarıdan Ortak, ALES veya AGS konusunu seçip süresini belirleyerek hemen programa ekle.
                     </p>
                   </div>
                 ) : (
                   <>
-                    {/* Open Tasks */}
                     {openTasks.length > 0 && (
-                      <ul className="divide-y divide-[#efe7d8] dark:divide-[#2c251f]">
+                      <ul className="divide-y divide-[var(--line)]">
                         {openTasks.map((item) => {
                           const topic = topicMap.get(item.topicId);
                           const subj = topic ? subjectMap.get(topic.subjectId) : null;
+                          const prog = progressMap[item.topicId];
+                          const totalSub = topic?.subtopics.length ?? 0;
+                          const doneSub = prog?.completedSubtopics?.length ?? 0;
                           const isTimerHere = timer.topicId === item.topicId;
+
                           return (
                             <li
                               key={item.id}
-                              className={`group flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-[#faf5ec] dark:hover:bg-[#26201c]/70 ${
-                                isTimerHere ? 'bg-[#b84a27]/[0.06] dark:bg-[#e07a52]/[0.08]' : ''
+                              className={`group flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-[var(--surface)] ${
+                                isTimerHere ? 'bg-[var(--accent-soft)]/50' : ''
                               }`}
                             >
                               <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -524,11 +661,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                   onClick={() => topic && onSelectTopic(topic)}
                                   className="min-w-0 flex-1 text-left"
                                 >
-                                  <div className="truncate text-[13px] font-semibold text-[#231f1b] dark:text-[#f4ede3]">
-                                    {topic?.title ?? 'Konu'}
+                                  <div className="flex items-center gap-2">
+                                    <span className="truncate text-[13.5px] font-semibold text-[var(--ink)]">
+                                      {topic?.title ?? 'Konu'}
+                                    </span>
+                                    {totalSub > 0 && (
+                                      <span
+                                        className={`font-mono-tech tabular-nums shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                          doneSub === totalSub
+                                            ? 'bg-[var(--sage-soft)] text-[var(--sage-ink)]'
+                                            : 'bg-[var(--bg)] text-[var(--muted)]'
+                                        }`}
+                                      >
+                                        {doneSub}/{totalSub}
+                                      </span>
+                                    )}
                                   </div>
-                                  <div className="mt-0.5 truncate text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
-                                    <span className="font-mono-tech tabular-nums">
+                                  <div className="mt-0.5 truncate text-[11.5px] text-[var(--muted)]">
+                                    <span className="font-mono-tech tabular-nums font-medium">
                                       {item.plannedMinutes} dk
                                     </span>
                                     {subj ? ` · ${subj.name}` : ''}
@@ -537,16 +687,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 </button>
                               </div>
 
-                              <div className="flex items-center gap-1 shrink-0">
+                              <div className="flex items-center gap-0.5 shrink-0">
                                 {topic && (
                                   <button
                                     type="button"
                                     onClick={() => onStartTimer(topic.id)}
                                     aria-label={`${topic.title} için odak başlat`}
-                                    title="Odaklan"
-                                    className="rounded-lg p-1.5 text-[#b84a27] transition hover:bg-[#b84a27]/12 dark:text-[#e07a52] dark:hover:bg-[#e07a52]/15"
+                                    title="Odak Oturumu Başlat"
+                                    className="btn-tactile flex h-9 w-9 items-center justify-center rounded-lg text-[var(--accent)] hover:bg-[var(--accent-soft)]"
                                   >
-                                    <Play className="h-3.5 w-3.5" />
+                                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
                                   </button>
                                 )}
                                 {activeSmartTab === 'today' && (
@@ -555,9 +705,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                     onClick={() => onMovePlanItemNextDay(item.id)}
                                     aria-label={`${topic?.title ?? 'Görevi'} yarına aktar`}
                                     title="Yarına Aktar"
-                                    className="rounded-lg p-1.5 text-[#6c6358] transition hover:bg-[#ebe2d2] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:bg-[#2d2620] dark:hover:text-[#f4ede3]"
+                                    className="btn-tactile flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                                   >
-                                    <ArrowRight className="h-3.5 w-3.5" />
+                                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                                   </button>
                                 )}
                                 <button
@@ -565,9 +715,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                   onClick={() => onDeletePlanItem(item.id)}
                                   aria-label={`${topic?.title ?? 'Görevi'} sil`}
                                   title="Sil"
-                                  className="rounded-lg p-1.5 text-[#8b7f72] transition hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                                  className="btn-tactile flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                               </div>
                             </li>
@@ -576,13 +726,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       </ul>
                     )}
 
-                    {/* Completed Tasks Section */}
                     {completedTasks.length > 0 && (
-                      <div className="border-t border-[#ece3d3] bg-[#f8f3e9]/80 dark:border-[#2d2620] dark:bg-[#191512]">
-                        <div className="px-4 pt-3 pb-1.5 text-[11px] font-semibold text-[#6c6358] dark:text-[#9c9082]">
+                      <div className="border-t border-[var(--line)] bg-[var(--surface)]/75">
+                        <div className="px-4 pt-3 pb-1.5 text-[11px] font-semibold text-[var(--muted)]">
                           Tamamlananlar ({completedTasks.length})
                         </div>
-                        <ul className="divide-y divide-[#efe7d8] dark:divide-[#27211c]">
+                        <ul className="divide-y divide-[var(--line)]">
                           {completedTasks.map((item) => {
                             const topic = topicMap.get(item.topicId);
                             const subj = topic ? subjectMap.get(topic.subjectId) : null;
@@ -603,10 +752,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                     onClick={() => topic && onSelectTopic(topic)}
                                     className="min-w-0 flex-1 text-left"
                                   >
-                                    <div className="truncate text-[13px] font-medium text-[#8b7f72] line-through dark:text-[#7e7367]">
+                                    <div className="truncate text-[13px] font-medium text-[var(--muted)] line-through">
                                       {topic?.title ?? 'Konu'}
                                     </div>
-                                    <div className="truncate text-[11px] text-[#9b8e7f] dark:text-[#70665b]">
+                                    <div className="truncate text-[11px] text-[var(--muted)] opacity-80">
                                       <span className="font-mono-tech tabular-nums">
                                         {item.plannedMinutes} dk
                                       </span>
@@ -619,9 +768,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                   onClick={() => onDeletePlanItem(item.id)}
                                   aria-label={`${topic?.title ?? 'Görevi'} sil`}
                                   title="Sil"
-                                  className="rounded-lg p-1.5 text-[#8b7f72] transition hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                                  className="btn-tactile flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                               </li>
                             );
@@ -634,25 +783,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             )}
 
-            {/* Tab 3: Tekrarlar (End-of-Day + Weekly +7 Day Reviews) */}
+            {/* Tab 3: Tekrarlar */}
             {activeSmartTab === 'reviews' && (
-              <div className="divide-y divide-[#ece3d3] dark:divide-[#2d2620]">
-                {/* End-of-day quick review */}
+              <div className="divide-y divide-[var(--line)]">
                 <div>
-                  <div className="flex items-center justify-between bg-[#f8f3e9] px-4 py-2.5 dark:bg-[#181411]">
-                    <span className="text-[11px] font-bold text-[#5a5147] dark:text-[#b5a99a]">
-                      Gün Sonu Hızlı Tekrarı (Uyumadan Önce)
+                  <div className="flex items-center justify-between bg-[var(--surface)] px-4 py-2.5">
+                    <span className="text-[11px] font-semibold text-[var(--muted)]">
+                      Gün Sonu Kısa Tekrarı (Uyumadan Önce)
                     </span>
-                    <span className="font-mono-tech tabular-nums text-[11px] font-semibold text-[#b84a27] dark:text-[#e07a52]">
+                    <span className="font-mono-tech tabular-nums text-[11px] font-semibold text-[var(--accent)]">
                       {endOfDayItems.length}
                     </span>
                   </div>
                   {endOfDayItems.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-xs text-[#6c6358] dark:text-[#a69b8d]">
+                    <p className="px-4 py-6 text-center text-xs text-[var(--muted)]">
                       Bugün odak oturumu kaydettiğinde veya görev tamamladığında akşam tekrar listen burada oluşur.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-[#efe7d8] dark:divide-[#2c251f]">
+                    <ul className="divide-y divide-[var(--line)]">
                       {endOfDayItems.map((item) => (
                         <li
                           key={item.topic.id}
@@ -673,13 +821,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                               <div
                                 className={`truncate text-[13px] font-semibold ${
                                   item.reviewedTonight
-                                    ? 'text-[#8b7f72] line-through dark:text-[#7e7367]'
-                                    : 'text-[#231f1b] dark:text-[#f4ede3]'
+                                    ? 'text-[var(--muted)] line-through'
+                                    : 'text-[var(--ink)]'
                                 }`}
                               >
                                 {item.topic.title}
                               </div>
-                              <div className="truncate text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+                              <div className="truncate text-[11px] text-[var(--muted)]">
                                 {item.subjectName} · Bugün {formatDuration(item.studiedSecondsToday)}
                               </div>
                             </button>
@@ -687,7 +835,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectTopic(item.topic)}
-                            className="text-xs font-semibold text-[#b84a27] hover:underline dark:text-[#e07a52] whitespace-nowrap shrink-0"
+                            className="btn-tactile rounded-md px-2.5 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] whitespace-nowrap shrink-0"
                           >
                             Notu Aç
                           </button>
@@ -697,22 +845,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   )}
                 </div>
 
-                {/* Weekly +7 day reviews */}
                 <div>
-                  <div className="flex items-center justify-between bg-[#f8f3e9] px-4 py-2.5 dark:bg-[#181411]">
-                    <span className="text-[11px] font-bold text-[#5a5147] dark:text-[#b5a99a]">
+                  <div className="flex items-center justify-between bg-[var(--surface)] px-4 py-2.5">
+                    <span className="text-[11px] font-semibold text-[var(--muted)]">
                       Haftalık Tekrarlar (+7 Gün)
                     </span>
-                    <span className="font-mono-tech tabular-nums text-[11px] font-semibold text-[#b84a27] dark:text-[#e07a52]">
+                    <span className="font-mono-tech tabular-nums text-[11px] font-semibold text-[var(--accent)]">
                       {dueWeeklyReviews.length}
                     </span>
                   </div>
                   {dueWeeklyReviews.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-xs text-[#6c6358] dark:text-[#a69b8d]">
+                    <p className="px-4 py-6 text-center text-xs text-[var(--muted)]">
                       Şu an haftalık tekrar zamanı gelmiş konu yok.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-[#efe7d8] dark:divide-[#2c251f]">
+                    <ul className="divide-y divide-[var(--line)]">
                       {dueWeeklyReviews.map((item) => (
                         <li
                           key={item.topic.id}
@@ -723,10 +870,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             onClick={() => onSelectTopic(item.topic)}
                             className="min-w-0 flex-1 text-left"
                           >
-                            <div className="truncate text-[13px] font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+                            <div className="truncate text-[13px] font-semibold text-[var(--ink)]">
                               {item.topic.title}
                             </div>
-                            <div className="truncate text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+                            <div className="truncate text-[11px] text-[var(--muted)]">
                               {item.subjectName} · Tekrar: {formatTurkishDate(item.dueDate)}
                             </div>
                           </button>
@@ -734,17 +881,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             <button
                               type="button"
                               onClick={() => onToggleWeeklyReview(item.topic.id, 'r2')}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1 text-[11px] font-semibold text-[#231f1b] transition hover:bg-[#ebe2d2] dark:border-[#3e352d] dark:bg-[#1f1a17] dark:text-[#f4ede3] dark:hover:bg-[#29231e] whitespace-nowrap shrink-0"
+                              className="btn-tactile inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--hover)] whitespace-nowrap shrink-0"
                             >
-                              <CheckCircle2 className="h-3 w-3 text-[#2d6a4f] dark:text-[#52b788]" />
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--sage)]" aria-hidden="true" />
                               Tekrar Ettim
                             </button>
                             <button
                               type="button"
                               onClick={() => onStartTimer(item.topic.id)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#b84a27] px-2.5 py-1 text-[11px] font-semibold text-[#fffdf8] transition hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68] whitespace-nowrap shrink-0"
+                              className="btn-primary inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
                             >
-                              <Play className="h-3 w-3" />
+                              <Play className="h-3 w-3" aria-hidden="true" />
                               Çalış
                             </button>
                           </div>
@@ -757,34 +904,34 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             )}
           </section>
 
-          {/* Compact Expandable Photo AI Strip */}
-          <section className="overflow-hidden rounded-2xl border border-[#e4dac8] bg-[#fffdf8] dark:border-[#302923] dark:bg-[#1f1a17]">
+          {/* Compact Expandable Photo AI Tool */}
+          <section className="coach-card overflow-hidden">
             <button
               type="button"
               onClick={() => setPhotoAiOpen((v) => !v)}
               aria-expanded={photoAiOpen}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#f8f3e9] dark:hover:bg-[#26201c]"
+              className="btn-tactile flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--surface)]"
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                <ImagePlus className="h-4 w-4 shrink-0 text-[#b84a27] dark:text-[#e07a52]" />
+                <ImagePlus className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-bold text-[#231f1b] dark:text-[#f4ede3]">
-                    Soru Fotoğrafı Analizi (AI)
+                  <div className="truncate text-xs font-semibold text-[var(--ink)]">
+                    Hızlı Soru Fotoğrafı Çözümü (AI)
                   </div>
-                  <div className="truncate text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
-                    Takıldığın sorunun fotoğrafını ekle · konu ve çözüm mantığı çıkar
+                  <div className="truncate text-[11px] text-[var(--muted)]">
+                    Takıldığın sorunun fotoğrafını ekle · konu ve adım adım çözüm çıkar
                   </div>
                 </div>
               </div>
               {photoAiOpen ? (
-                <X className="h-4 w-4 shrink-0 text-[#6c6358] dark:text-[#a69b8d]" />
+                <X className="h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
               ) : (
-                <ChevronRight className="h-4 w-4 shrink-0 text-[#6c6358] dark:text-[#a69b8d]" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
               )}
             </button>
 
             {photoAiOpen && (
-              <div className="border-t border-[#ece3d3] p-4 dark:border-[#2d2620]">
+              <div className="border-t border-[var(--line)] p-4">
                 <QuestionPhotoAnalyzer
                   curriculumTopics={visibleTopics}
                   model={settings.geminiModels.explain}
@@ -795,7 +942,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </section>
         </div>
 
-        {/* Right Column: Interactive 3D Focus Chronometer + Timer */}
+        {/* Right Column: Focus Timer + 3D Desk */}
         <div className="min-w-0 lg:col-span-5">
           <FocusTimerCard
             curriculum={curriculum}

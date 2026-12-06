@@ -67,64 +67,70 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }> = [
     {
       id: 'dashboard',
-      label: 'Bugün',
+      label: 'Günlük Program',
       icon: CheckCircle2,
       count: todayPendingCount > 0 ? String(todayPendingCount) : undefined,
     },
     {
       id: 'planner',
-      label: 'Haftalık Takvim',
+      label: 'Haftalık Plan',
       icon: CalendarDays,
       count: weekPlanCount > 0 ? String(weekPlanCount) : undefined,
     },
     {
       id: 'curriculum',
-      label: 'Müfredat Listesi',
+      label: 'Yol Haritası',
       icon: ListTodo,
       count: `${completedTopicsCount}/${totalTopicsCount}`,
     },
     {
       id: 'pdf',
-      label: 'PDF & Test',
+      label: 'Soru & PDF',
       icon: BookOpen,
     },
     {
       id: 'journal',
-      label: 'Gelişim & Testler',
+      label: 'Performans',
       icon: LineChart,
       count: testRecordsCount > 0 ? String(testRecordsCount) : undefined,
     },
     {
       id: 'settings',
-      label: 'Ayarlar',
+      label: 'Koç Ayarları',
       icon: Settings,
     },
   ];
 
   const content = (
-    <div className="flex h-full flex-col justify-between border-r border-[#e4dac8] bg-[#f0e8d9] px-3 py-5 dark:border-[#302923] dark:bg-[#191512]">
+    <div className="flex h-full flex-col justify-between border-r border-[var(--line)] bg-[var(--sidebar)] px-3.5 py-5">
       <div>
-        <div className="mb-5 flex items-center justify-between px-2">
-          <div>
-            <span className="font-mono-tech text-[11px] font-medium text-[#6c6358] dark:text-[#a69b8d]">
-              2027 Çalışma Defteri
-            </span>
-            <h1 className="mt-0.5 text-lg font-bold tracking-tight text-[#231f1b] dark:text-[#f4ede3]">
-              ALES + MEB-AGS
-            </h1>
+        {/* Coach Brand Mark */}
+        <div className="mb-6 flex items-center justify-between px-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="font-editorial text-[21px] font-semibold tracking-tight text-[var(--ink)]">
+                Koçum
+              </h1>
+              <span className="font-mono-tech rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--muted)]">
+                2027
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] font-medium text-[var(--muted)]">
+              ALES &amp; MEB-AGS Koçu
+            </p>
           </div>
           <button
             type="button"
             onClick={onCloseMobile}
-            className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#e5d9c4] lg:hidden dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
+            className="btn-tactile flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] hover:bg-[var(--hover)] lg:hidden"
             aria-label="Menüyü kapat"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Smart Lists ToDo Navigation */}
-        <nav className="space-y-0.5" aria-label="Ana menü">
+        {/* Primary Coach Navigation */}
+        <nav className="space-y-1" aria-label="Ana menü">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -132,26 +138,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   onSelectTab(item.id);
                   onCloseMobile();
                 }}
-                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] transition-colors ${
+                className={`btn-tactile flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[13px] ${
                   active
-                    ? 'bg-[#fffdf8] font-semibold text-[#b84a27] shadow-[0_1px_2px_rgba(35,31,27,0.06)] dark:bg-[#29231e] dark:text-[#e07a52]'
-                    : 'font-medium text-[#5a5147] hover:bg-[#e7decb] hover:text-[#231f1b] dark:text-[#b5a99a] dark:hover:bg-[#241f1b] dark:hover:text-[#f4ede3]'
+                    ? 'border border-[var(--line)] bg-[var(--card)] font-semibold text-[var(--ink)]'
+                    : 'border border-transparent font-medium text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'
                 }`}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                    }`}
+                  />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.count && (
                   <span
-                    className={`font-mono-tech tabular-nums shrink-0 text-[11px] font-medium ${
+                    className={`font-mono-tech tabular-nums shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
                       active
-                        ? 'text-[#b84a27] dark:text-[#e07a52]'
-                        : 'text-[#8b7f72] dark:text-[#857a6e]'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--muted)]'
                     }`}
                   >
                     {item.count}
@@ -163,17 +174,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
       </div>
 
-      <div className="space-y-2 pt-4">
+      {/* Bottom Utility Rail */}
+      <div className="space-y-2 border-t border-[var(--line)] pt-4">
         <button
           type="button"
           onClick={() => {
             onOpenAiCoach();
             onCloseMobile();
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#231f1b] px-3 py-2.5 text-[13px] font-semibold text-[#fffdf8] transition hover:bg-[#38312b] dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68]"
+          className="btn-primary flex min-h-[42px] w-full items-center justify-center gap-2 px-3 py-2 text-[13px] font-semibold"
         >
-          <Bot className="h-4 w-4" />
-          <span>AI Çalışma Koçu</span>
+          <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>AI Koça Sor</span>
         </button>
 
         {activeTimerTitle && (
@@ -183,36 +195,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onSelectTab('dashboard');
               onCloseMobile();
             }}
-            className="w-full rounded-xl border border-[#3a3129] bg-[#231f1b] p-2.5 text-left text-[#f4ede3] transition hover:border-[#e07a52]/70"
+            className="btn-tactile w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] p-2.5 text-left"
           >
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#e07a52]">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--accent)]">
               <span className="flex items-center gap-1.5">
-                <Timer className="h-3.5 w-3.5" />
+                <Timer className="h-3.5 w-3.5" aria-hidden="true" />
                 {isTimerRunning ? 'Odak aktif' : 'Duraklatıldı'}
               </span>
-              <span className="font-mono-tech tabular-nums font-semibold">
+              <span className="font-mono-tech tabular-nums">
                 {formatStopwatch(activeTimerSeconds)}
               </span>
             </div>
-            <p className="mt-0.5 truncate text-xs text-[#b5a99a]">{activeTimerTitle}</p>
+            <p className="mt-0.5 truncate text-xs text-[var(--muted)]">{activeTimerTitle}</p>
           </button>
         )}
 
         {user ? (
-          <div className="rounded-xl border border-[#e4dac8] bg-[#fffdf8] px-3 py-2 dark:border-[#302923] dark:bg-[#1f1a17]">
+          <div className="rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#2d6a4f] dark:text-[#52b788]">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--sage)]">
                   {syncStatus === 'syncing' ? (
-                    <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+                    <Loader2 className="h-3 w-3 animate-spin shrink-0" aria-hidden="true" />
                   ) : (
-                    <Cloud className="h-3 w-3 shrink-0" />
+                    <Cloud className="h-3 w-3 shrink-0" aria-hidden="true" />
                   )}
                   <span className="truncate">
-                    {syncStatus === 'syncing' ? 'Eşitleniyor' : 'Bulut Senkron'}
+                    {syncStatus === 'syncing' ? 'Eşitleniyor' : 'Bulut Aktif'}
                   </span>
                 </div>
-                <p className="mt-0.5 truncate text-xs font-medium text-[#231f1b] dark:text-[#f4ede3]">
+                <p className="mt-0.5 truncate text-xs font-medium text-[var(--ink)]">
                   {user.displayName || user.email || 'Google Hesabı'}
                 </p>
               </div>
@@ -221,9 +233,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => void signOutUser()}
                 aria-label="Hesaptan çıkış yap"
                 title="Çıkış Yap"
-                className="rounded-lg p-1.5 text-[#6c6358] transition hover:bg-[#ebe2d2] hover:text-rose-700 dark:text-[#a69b8d] dark:hover:bg-[#29231e] dark:hover:text-rose-400"
+                className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--danger)]"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -232,18 +244,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={() => void signInWithGoogle()}
             disabled={signingIn}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#e4dac8] bg-[#fffdf8] px-3 py-2 text-left transition hover:border-[#b84a27]/50 hover:bg-[#faf4e8] disabled:opacity-60 dark:border-[#302923] dark:bg-[#1f1a17] dark:hover:border-[#e07a52]/50 dark:hover:bg-[#26201c]"
+            className="btn-tactile flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2 text-left hover:border-[var(--line-strong)] disabled:opacity-60"
           >
             <span className="min-w-0">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
                 {signingIn ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#b84a27] dark:text-[#e07a52]" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" aria-hidden="true" />
                 ) : (
-                  <CloudOff className="h-3.5 w-3.5 text-[#6c6358] dark:text-[#a69b8d]" />
+                  <CloudOff className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
                 )}
                 {signingIn ? 'Bağlanıyor...' : 'Bulut Senkron'}
               </span>
-              <span className="mt-0.5 block truncate text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+              <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">
                 Google ile giriş · Telefon + PC
               </span>
             </span>
@@ -251,7 +263,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         {authError && (
-          <p className="px-1 text-[11px] text-rose-700 dark:text-rose-400">{authError}</p>
+          <p className="px-1 text-[11px] text-[var(--danger)]">{authError}</p>
         )}
 
         <PWAInstallButton />
@@ -259,17 +271,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={onToggleTheme}
-          className="flex w-full items-center justify-between rounded-xl border border-[#e4dac8] bg-[#fffdf8] px-3 py-2 text-xs font-medium text-[#231f1b] transition hover:bg-[#ebe2d2] dark:border-[#302923] dark:bg-[#1f1a17] dark:text-[#f4ede3] dark:hover:bg-[#29231e]"
+          className="btn-tactile flex min-h-[38px] w-full items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--ink)] hover:border-[var(--line-strong)]"
         >
           <span className="flex items-center gap-2">
             {theme === 'dark' ? (
-              <Moon className="h-3.5 w-3.5 text-[#e07a52]" />
+              <Moon className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
             ) : (
-              <Sun className="h-3.5 w-3.5 text-[#b84a27]" />
+              <Sun className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
             )}
-            {theme === 'dark' ? 'Koyu Espresso' : 'Sıcak Kağıt'}
+            {theme === 'dark' ? 'Koyu Stüdyo' : 'Sıcak Kağıt'}
           </span>
-          <span className="text-[11px] text-[#6c6358] dark:text-[#a69b8d]">Değiştir</span>
+          <span className="text-[11px] text-[var(--muted)]">Değiştir</span>
         </button>
       </div>
     </div>
@@ -281,7 +293,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/50" onClick={onCloseMobile} />
+          <div className="fixed inset-0 bg-black/45" onClick={onCloseMobile} />
           <div className="relative z-10 w-72 max-w-[85vw]">{content}</div>
         </div>
       )}

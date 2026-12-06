@@ -11,8 +11,6 @@ import {
   BookOpen,
   Sparkles,
   AlertCircle,
-  X,
-  ChevronRight,
   ExternalLink,
 } from 'lucide-react';
 import {
@@ -74,7 +72,7 @@ interface JournalAnalyticsPageProps {
   onOpenPdfTab?: () => void;
 }
 
-type ActivePanel = 'photo' | 'tests' | 'weekly_chart' | 'subjects' | 'logs' | null;
+type ActivePanel = 'tests' | 'subjects' | 'weekly_chart' | 'logs' | 'photo';
 
 export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
   curriculum,
@@ -92,7 +90,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
   pdfStats,
   onOpenPdfTab,
 }) => {
-  const [activePanel, setActivePanel] = useState<ActivePanel>(null);
+  const [activePanel, setActivePanel] = useState<ActivePanel>('tests');
   const [pdfSummary, setPdfSummary] = useState<SyncedPdfBridgeData | null>(() => {
     try {
       const raw = localStorage.getItem(PDF_BRIDGE_STORAGE_KEY);
@@ -364,64 +362,119 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
     setShowLogForm(false);
   };
 
-  const togglePanel = (key: Exclude<ActivePanel, null>) => {
-    setActivePanel((prev) => (prev === key ? null : key));
-  };
-
-  const PANEL_CARDS: Array<{
-    key: Exclude<ActivePanel, null>;
-    title: string;
-    subtitle: string;
-    meta: string;
+  const PANEL_TABS: Array<{
+    key: ActivePanel;
+    label: string;
+    meta?: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     {
-      key: 'photo',
-      title: 'Soru Fotoğrafı Analizi (AI)',
-      subtitle: 'Fotoğraf ekle; hangi konu, soru tarzı ve çözüm mantığını öğren.',
-      meta: 'Görsel AI',
-      icon: ImagePlus,
-    },
-    {
       key: 'tests',
-      title: 'Test Sonucu Gir & AI Değerlendir',
-      subtitle: 'Doğru/yanlış kaydet ve AI ile performansını yorumlat.',
-      meta: `${testRecords.length} test`,
+      label: 'Testler & AI',
+      meta: String(testRecords.length),
       icon: ClipboardList,
     },
     {
-      key: 'weekly_chart',
-      title: 'Haftalık Çalışma Süresi',
-      subtitle: 'Bu hafta gün gün toplam çalışma dağılımın.',
-      meta: formatDuration(weekSeconds),
-      icon: BarChart3,
-    },
-    {
       key: 'subjects',
-      title: 'Ders Bazlı İlerleme',
-      subtitle: 'Her dersteki konu tamamlama ve test ortalaması.',
-      meta: `${visibleSubjects.length} ders`,
+      label: 'Ders İlerlemesi',
+      meta: String(visibleSubjects.length),
       icon: Layers,
     },
     {
+      key: 'weekly_chart',
+      label: 'Haftalık Süre',
+      icon: BarChart3,
+    },
+    {
       key: 'logs',
-      title: 'Çalışma Günlüğü',
-      subtitle: 'Kronometre ve manuel oturum kayıtlarını görüntüle/düzenle.',
-      meta: `${logs.length} kayıt`,
+      label: 'Çalışma Günlüğü',
+      meta: String(logs.length),
       icon: BookOpen,
+    },
+    {
+      key: 'photo',
+      label: 'Soru Fotoğrafı AI',
+      icon: ImagePlus,
     },
   ];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-[30px] leading-tight font-bold tracking-tight text-[#231f1b] dark:text-[#f4ede3]">
-          Gelişim & Testler
-        </h2>
-        <p className="mt-1 text-xs text-[#6c6358] dark:text-[#a69b8d]">
-          Son test sonuçlarındaki ilerlemeni grafikte izle; detay için istediğin araca tıkla.
-        </p>
-      </div>
+    <div className="animate-panel-enter min-w-0 space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
+            Performans
+          </h2>
+          <p className="mt-1 text-xs text-[var(--muted)] sm:text-[13px]">
+            Test gelişimini, haftalık odak süreni ve ders bazlı tamamlanma oranlarını tek ekranda izle.
+          </p>
+        </div>
+
+        {onOpenPdfTab && (
+          <button
+            type="button"
+            onClick={onOpenPdfTab}
+            className="btn-tactile inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--hover)] whitespace-nowrap shrink-0"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+            <span>Soru &amp; PDF Aç</span>
+            <ExternalLink className="h-3 w-3 text-[var(--muted)]" aria-hidden="true" />
+          </button>
+        )}
+      </header>
+
+      {/* Single Flat 4-Column Hairline KPI Strip (Zero Nested Cards) */}
+      <section
+        aria-label="Performans özeti"
+        className="coach-card grid grid-cols-2 divide-x divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-4 sm:divide-y-0"
+      >
+        <div className="px-4 py-3">
+          <div className="text-[11px] font-medium text-[var(--muted)]">Çözülen Test</div>
+          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
+            {testRecords.length}
+          </div>
+        </div>
+        <div className="px-4 py-3">
+          <div className="text-[11px] font-medium text-[var(--muted)]">Haftalık Odak</div>
+          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--sage)]">
+            {formatDuration(weekSeconds)}
+          </div>
+        </div>
+        <div className="px-4 py-3">
+          <div className="text-[11px] font-medium text-[var(--muted)]">PDF Kaynak · Test</div>
+          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
+            {displayedPdfSummary
+              ? `${displayedPdfSummary.activePdfCount} · ${displayedPdfSummary.totalAttempts}`
+              : '0 · 0'}
+          </div>
+        </div>
+        <div className="px-4 py-3">
+          <div className="text-[11px] font-medium text-[var(--muted)]">Oturum Kaydı</div>
+          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
+            {logs.length}
+          </div>
+        </div>
+      </section>
+
+      {/* Compact Recent PDF Test Sync Strip (only when PDF attempts exist) */}
+      {displayedPdfSummary && displayedPdfSummary.recentAttempts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold text-[var(--muted)]">Son PDF Testleri:</span>
+          {displayedPdfSummary.recentAttempts.slice(0, 4).map((att) => (
+            <span
+              key={att.id}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--card)] px-2.5 py-1 text-[11px] text-[var(--ink)]"
+            >
+              <span className="max-w-[160px] truncate font-medium">
+                {att.subject} · {att.testTitle}
+              </span>
+              <span className="font-mono-tech tabular-nums font-semibold text-[var(--sage)]">
+                {att.net} net
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Minimalist Recharts Test Progression Chart */}
       <TestTrendChart
@@ -432,139 +485,54 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
         onRequestAddTest={() => setActivePanel('tests')}
       />
 
-      {/* ÇalışmaDefteri (PDF) Entegre Özeti */}
-      <section className="space-y-3 rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-4 dark:border-[#302923] dark:bg-[#1f1a17]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-[#b84a27] dark:text-[#e07a52]" />
-            <h3 className="text-xs font-bold tracking-wide text-[#231f1b] uppercase dark:text-[#f4ede3]">
-              ÇalışmaDefteri (PDF) · Canlı Senkron
-            </h3>
-          </div>
-          {onOpenPdfTab && (
-            <button
-              type="button"
-              onClick={onOpenPdfTab}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#b84a27] px-3 py-1.5 text-[11px] font-semibold text-[#fffdf8] hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210]"
-            >
-              <span>PDF &amp; Test Defterini Aç</span>
-              <ExternalLink className="h-3 w-3" />
-            </button>
-          )}
-        </div>
-
-        {!displayedPdfSummary ? (
-          <p className="text-xs text-[#6c6358] dark:text-[#a69b8d]">
-            PDF &amp; Test sekmesinden kitap ekleyip test çözdüğünde sonuçlar buraya otomatik olarak aktarılır.
-          </p>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <div className="rounded-xl border border-[#ece3d3] bg-[#f8f3e9] p-2.5 dark:border-[#2d2620] dark:bg-[#181411]">
-                <div className="text-[10px] text-[#6c6358] dark:text-[#a69b8d]">PDF Kitap</div>
-                <div className="font-mono-tech mt-0.5 text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
-                  {displayedPdfSummary.activePdfCount}
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#ece3d3] bg-[#f8f3e9] p-2.5 dark:border-[#2d2620] dark:bg-[#181411]">
-                <div className="text-[10px] text-[#6c6358] dark:text-[#a69b8d]">Çözülen Test</div>
-                <div className="font-mono-tech mt-0.5 text-sm font-bold text-[#2d6a4f] dark:text-[#52b788]">
-                  {displayedPdfSummary.totalAttempts}
-                </div>
-              </div>
-              <div className="col-span-2 rounded-xl border border-[#ece3d3] bg-[#f8f3e9] p-2.5 sm:col-span-1 dark:border-[#2d2620] dark:bg-[#181411]">
-                <div className="text-[10px] text-[#6c6358] dark:text-[#a69b8d]">Son Senkron</div>
-                <div className="font-mono-tech mt-0.5 text-xs font-semibold text-[#231f1b] dark:text-[#f4ede3]">
-                  {new Date(displayedPdfSummary.syncedAt).toLocaleTimeString('tr-TR', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {displayedPdfSummary.recentAttempts.length > 0 && (
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {displayedPdfSummary.recentAttempts.map((att) => (
-                  <div
-                    key={att.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[#ece3d3] bg-[#f8f3e9] px-3 py-2 text-xs dark:border-[#2d2620] dark:bg-[#181411]"
-                  >
-                    <span className="truncate font-medium text-[#231f1b] dark:text-[#f4ede3]">
-                      {att.subject} · {att.testTitle}
-                    </span>
-                    <span className="font-mono-tech shrink-0 text-[11px] font-semibold text-[#2d6a4f] dark:text-[#52b788]">
-                      {att.net} net ({att.correct}D/{att.wrong}Y)
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </section>
-
-      {/* Unified Click-to-Open Hub */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {PANEL_CARDS.map((card) => {
-          const Icon = card.icon;
-          const isOpen = activePanel === card.key;
+      {/* Horizontal Segmented Tab Bar (Replaces 5 Identical Launcher Cards) */}
+      <div
+        role="tablist"
+        aria-label="Performans araçları"
+        className="flex flex-wrap gap-1 rounded-xl border border-[var(--line)] bg-[var(--card)] p-1"
+      >
+        {PANEL_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activePanel === tab.key;
           return (
             <button
-              key={card.key}
+              key={tab.key}
               type="button"
-              onClick={() => togglePanel(card.key)}
-              aria-expanded={isOpen}
-              className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
-                isOpen
-                  ? 'border-[#b84a27] bg-[#b84a27]/[0.06] dark:border-[#e07a52] dark:bg-[#e07a52]/[0.09]'
-                  : 'border-[#e4dac8] bg-[#fffdf8] hover:border-[#b84a27]/45 dark:border-[#302923] dark:bg-[#1f1a17] dark:hover:border-[#e07a52]/45'
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActivePanel(tab.key)}
+              className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                isActive
+                  ? 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                  : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'
               }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <Icon className="h-4 w-4 shrink-0 text-[#b84a27] dark:text-[#e07a52]" />
-                <span className="font-mono-tech tabular-nums text-[11px] font-semibold text-[#b84a27] dark:text-[#e07a52]">
-                  {card.meta}
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{tab.label}</span>
+              {tab.meta !== undefined && (
+                <span
+                  className={`font-mono-tech tabular-nums text-[11px] ${
+                    isActive ? 'opacity-80' : 'text-[var(--muted)]'
+                  }`}
+                >
+                  {tab.meta}
                 </span>
-              </div>
-              <div className="mt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
-                    {card.title}
-                  </span>
-                  <ChevronRight
-                    className={`h-4 w-4 shrink-0 text-[#6c6358] transition-transform dark:text-[#a69b8d] ${
-                      isOpen ? 'rotate-90 text-[#b84a27] dark:text-[#e07a52]' : ''
-                    }`}
-                  />
-                </div>
-                <p className="mt-1 text-xs text-[#6c6358] dark:text-[#a69b8d]">{card.subtitle}</p>
-              </div>
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* Opened Panel: 1. Question Photo AI */}
+      {/* Active Panel: 1. Question Photo AI */}
       {activePanel === 'photo' && (
-        <section className="rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-5 dark:border-[#302923] dark:bg-[#1f1a17]">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
-                Soru Fotoğrafı Analizi (Gemini AI)
-              </h3>
-              <p className="mt-0.5 text-xs text-[#6c6358] dark:text-[#a69b8d]">
-                Çalışırken karşılaştığın sorunun fotoğrafını ekle; AI konuyu, soru tarzını ve çözüm mantığını açıklasın.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActivePanel(null)}
-              aria-label="Paneli kapat"
-              className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
-            >
-              <X className="h-4 w-4" />
-            </button>
+        <section className="coach-card p-5">
+          <div className="mb-4">
+            <h3 className="font-editorial text-base font-semibold text-[var(--ink)]">
+              Soru Fotoğrafı Analizi (AI)
+            </h3>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Çalışırken karşılaştığın sorunun fotoğrafını ekle; AI konuyu, soru tarzını ve çözüm mantığını açıklasın.
+            </p>
           </div>
           <QuestionPhotoAnalyzer
             curriculumTopics={visibleTopics}
@@ -574,35 +542,25 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
         </section>
       )}
 
-      {/* Opened Panel: 2. Test Entry + AI Evaluation + History */}
+      {/* Active Panel: 2. Test Entry + AI Evaluation + History */}
       {activePanel === 'tests' && (
-        <section className="space-y-5 rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-5 dark:border-[#302923] dark:bg-[#1f1a17]">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
-                Konu Testleri ve AI Değerlendirme
-              </h3>
-              <p className="mt-0.5 text-xs text-[#6c6358] dark:text-[#a69b8d]">
-                Test sonuçlarını kaydet, ardından Gemini AI ile gerçek eksik ve tekrar önceliklerini yorumlat.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActivePanel(null)}
-              aria-label="Paneli kapat"
-              className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
-            >
-              <X className="h-4 w-4" />
-            </button>
+        <section className="coach-card space-y-5 p-5">
+          <div>
+            <h3 className="font-editorial text-base font-semibold text-[var(--ink)]">
+              Konu Testleri ve AI Değerlendirme
+            </h3>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Test sonuçlarını kaydet, ardından AI koçuna gerçek eksik ve tekrar önceliklerini yorumlat.
+            </p>
           </div>
 
           <div className="grid min-w-0 gap-5 lg:grid-cols-12">
             {/* Test form */}
             <form
               onSubmit={handleSaveTest}
-              className="min-w-0 space-y-3 rounded-xl border border-[#e4dac8] bg-[#f8f3e9] p-4 lg:col-span-5 dark:border-[#302923] dark:bg-[#181411]"
+              className="min-w-0 space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 lg:col-span-5"
             >
-              <div className="text-xs font-bold text-[#231f1b] dark:text-[#f4ede3]">
+              <div className="text-xs font-semibold text-[var(--ink)]">
                 Yeni Konu Testi Kaydet
               </div>
 
@@ -610,7 +568,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                 <div className="min-w-0">
                   <label
                     htmlFor="quick-test-subject"
-                    className="block text-[11px] font-semibold text-[#6c6358] dark:text-[#a69b8d]"
+                    className="block text-[11px] font-semibold text-[var(--muted)]"
                   >
                     Ders
                   </label>
@@ -618,7 +576,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                     id="quick-test-subject"
                     value={testSubjectId}
                     onChange={(e) => setTestSubjectId(e.target.value)}
-                    className="mt-1 w-full max-w-full rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-2 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                    className="mt-1 w-full max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   >
                     {visibleSubjects.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -631,7 +589,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                 <div className="min-w-0">
                   <label
                     htmlFor="quick-test-date"
-                    className="block text-[11px] font-semibold text-[#6c6358] dark:text-[#a69b8d]"
+                    className="block text-[11px] font-semibold text-[var(--muted)]"
                   >
                     Tarih
                   </label>
@@ -640,7 +598,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                     type="date"
                     value={testDate}
                     onChange={(e) => setTestDate(e.target.value)}
-                    className="font-mono-tech mt-1 w-full max-w-full rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-2 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                    className="font-mono-tech mt-1 w-full max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
               </div>
@@ -648,7 +606,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
               <div className="min-w-0">
                 <label
                   htmlFor="quick-test-topic"
-                  className="block text-[11px] font-semibold text-[#6c6358] dark:text-[#a69b8d]"
+                  className="block text-[11px] font-semibold text-[var(--muted)]"
                 >
                   Konu
                 </label>
@@ -656,7 +614,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                   id="quick-test-topic"
                   value={effectiveTestTopicId}
                   onChange={(e) => setTestTopicId(e.target.value)}
-                  className="mt-1 w-full max-w-full rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-2 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                  className="mt-1 w-full max-w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                 >
                   {testSubjectTopics.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -670,7 +628,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                 <div>
                   <label
                     htmlFor="quick-correct"
-                    className="block text-[11px] font-semibold text-[#2d6a4f] dark:text-[#52b788]"
+                    className="block text-[11px] font-semibold text-[var(--sage)]"
                   >
                     Doğru
                   </label>
@@ -680,13 +638,13 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                     min={0}
                     value={correct}
                     onChange={(e) => setCorrect(e.target.value)}
-                    className="font-mono-tech tabular-nums mt-1 w-full rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1.5 text-sm font-semibold text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                    className="font-mono-tech tabular-nums mt-1 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1.5 text-sm font-semibold text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="quick-wrong"
-                    className="block text-[11px] font-semibold text-rose-700 dark:text-rose-400"
+                    className="block text-[11px] font-semibold text-[var(--danger)]"
                   >
                     Yanlış
                   </label>
@@ -696,13 +654,13 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                     min={0}
                     value={wrong}
                     onChange={(e) => setWrong(e.target.value)}
-                    className="font-mono-tech tabular-nums mt-1 w-full rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1.5 text-sm font-semibold text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                    className="font-mono-tech tabular-nums mt-1 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1.5 text-sm font-semibold text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="quick-blank"
-                    className="block text-[11px] font-semibold text-[#6c6358] dark:text-[#a69b8d]"
+                    className="block text-[11px] font-semibold text-[var(--muted)]"
                   >
                     Boş
                   </label>
@@ -712,7 +670,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                     min={0}
                     value={blank}
                     onChange={(e) => setBlank(e.target.value)}
-                    className="font-mono-tech tabular-nums mt-1 w-full rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1.5 text-sm font-semibold text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                    className="font-mono-tech tabular-nums mt-1 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1.5 text-sm font-semibold text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
               </div>
@@ -722,20 +680,19 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                 value={testNote}
                 onChange={(e) => setTestNote(e.target.value)}
                 placeholder="Eksik kaldığın soru tipi / kısa not..."
-                className="w-full rounded-xl border border-[#d7cab6] bg-[#fffdf8] px-3 py-2 text-xs text-[#231f1b] placeholder-[#8b7f72] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3] dark:placeholder-[#7d7266]"
+                className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--ink)] placeholder-[var(--muted)] outline-none focus:border-[var(--accent)]"
               />
 
               <div className="flex items-center justify-between gap-2 pt-1">
-                <div className="font-mono-tech tabular-nums text-xs text-[#6c6358] dark:text-[#a69b8d]">
+                <div className="font-mono-tech tabular-nums text-xs text-[var(--muted)]">
                   Önizleme:{' '}
-                  <strong className="text-[#231f1b] dark:text-[#f4ede3]">%{previewAcc}</strong> (
-                  {previewNet} net)
+                  <strong className="text-[var(--ink)]">%{previewAcc}</strong> ({previewNet} net)
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#b84a27] px-4 py-2 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68]"
+                  className="btn-primary inline-flex min-h-[36px] items-center gap-1.5 px-4 py-1.5 text-xs font-semibold"
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Testi Kaydet
                 </button>
               </div>
@@ -743,18 +700,18 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
 
             {/* AI Test Analysis + Recorded tests */}
             <div className="space-y-4 lg:col-span-7">
-              <div className="space-y-2.5 rounded-xl border border-[#e4dac8] bg-[#f8f3e9] p-4 dark:border-[#302923] dark:bg-[#181411]">
+              <div className="space-y-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-[#231f1b] dark:text-[#f4ede3]">
-                    AI Test Değerlendirmesi
+                  <div className="text-xs font-semibold text-[var(--ink)]">
+                    AI Koç Test Değerlendirmesi
                   </div>
                   <button
                     type="button"
                     onClick={handleAiAnalyzeTests}
                     disabled={aiTestLoading || testRecords.length === 0}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#231f1b] px-3 py-1.5 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#38312b] disabled:opacity-40 dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68]"
+                    className="btn-primary inline-flex min-h-[34px] items-center gap-1.5 px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     {aiTestLoading ? 'Yorumlanıyor...' : 'Testlerimi AI ile Analiz Et'}
                   </button>
                 </div>
@@ -762,34 +719,34 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                   type="text"
                   value={aiTestFocus}
                   onChange={(e) => setAiTestFocus(e.target.value)}
-                  placeholder="AI'a özel soru sorabilirsin (örn: Hangi konuya önce dönmeliyim?)..."
-                  className="w-full rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-3 py-1.5 text-xs text-[#231f1b] placeholder-[#8b7f72] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3] dark:placeholder-[#7d7266]"
+                  placeholder="AI koçuna özel soru sorabilirsin (örn: Hangi konuya önce dönmeliyim?)..."
+                  className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 text-xs text-[var(--ink)] placeholder-[var(--muted)] outline-none focus:border-[var(--accent)]"
                 />
 
                 {aiTestError && (
-                  <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-700 dark:text-rose-300">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="flex items-start gap-2 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] p-2.5 text-xs text-[var(--danger)]">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{aiTestError}</span>
                   </div>
                 )}
 
                 {aiTestResult && (
-                  <div className="rounded-lg border border-[#e4dac8] bg-[#fffdf8] p-3.5 dark:border-[#302923] dark:bg-[#1f1a17]">
+                  <div className="rounded-lg border border-[var(--line)] bg-[var(--card)] p-3.5">
                     <MarkdownView content={aiTestResult} />
                   </div>
                 )}
               </div>
 
               <div>
-                <h4 className="mb-2 text-xs font-semibold text-[#6c6358] dark:text-[#a69b8d]">
+                <h4 className="mb-2 text-xs font-semibold text-[var(--muted)]">
                   Kayıtlı Testler ({testRecords.length})
                 </h4>
                 {testRecords.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-[#d7cab6] py-6 text-center text-xs text-[#6c6358] dark:border-[#3e352d] dark:text-[#a69b8d]">
+                  <p className="rounded-xl border border-dashed border-[var(--line-strong)] py-6 text-center text-xs text-[var(--muted)]">
                     Henüz test kaydı eklenmedi.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#efe7d8] rounded-xl border border-[#e4dac8] px-3.5 dark:divide-[#2c251f] dark:border-[#302923]">
+                  <div className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] px-3.5">
                     {testRecords.map((rec) => {
                       const topic = topicMap.get(rec.topicId);
                       const tot = rec.correct + rec.wrong + rec.blank;
@@ -805,26 +762,26 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                             onClick={() => topic && onSelectTopic(topic)}
                             className="min-w-0 flex-1 text-left"
                           >
-                            <div className="truncate font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+                            <div className="truncate font-semibold text-[var(--ink)]">
                               {topic?.title ?? 'Konu'}
                             </div>
-                            <div className="mt-0.5 text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+                            <div className="mt-0.5 text-[11px] text-[var(--muted)]">
                               {formatTurkishDate(rec.date)}
                               {rec.note ? ` · ${rec.note}` : ''}
                             </div>
                           </button>
 
-                          <div className="flex items-center gap-2.5">
-                            <span className="font-mono-tech tabular-nums text-[#6c6358] dark:text-[#a69b8d]">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono-tech tabular-nums text-[var(--muted)]">
                               {rec.correct}D · {rec.wrong}Y · {rec.blank}B ({net} net · %{acc})
                             </span>
                             <button
                               type="button"
                               onClick={() => onDeleteTestRecord(rec.id)}
                               aria-label="Test kaydını sil"
-                              className="rounded-lg p-1 text-[#8b7f72] hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                           </div>
                         </div>
@@ -838,44 +795,34 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
         </section>
       )}
 
-      {/* Opened Panel: 3. Weekly Bar Chart */}
+      {/* Active Panel: 3. Weekly Bar Chart */}
       {activePanel === 'weekly_chart' && (
-        <section className="rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-5 dark:border-[#302923] dark:bg-[#1f1a17]">
+        <section className="coach-card p-5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
-                Bu Haftalık Çalışma Süresi
-              </h3>
-              <span className="font-mono-tech tabular-nums inline-flex items-center gap-1 text-xs font-semibold text-[#b84a27] dark:text-[#e07a52]">
-                <Clock className="h-3.5 w-3.5" />
-                {formatDuration(weekSeconds)}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActivePanel(null)}
-              aria-label="Paneli kapat"
-              className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <h3 className="font-editorial text-base font-semibold text-[var(--ink)]">
+              Bu Haftalık Çalışma Süresi
+            </h3>
+            <span className="font-mono-tech tabular-nums inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)]">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              {formatDuration(weekSeconds)}
+            </span>
           </div>
           <div className="mt-4 flex h-44 items-end gap-3">
             {weeklyChart.days.map((d) => (
               <div key={d.date} className="flex flex-1 flex-col items-center gap-1.5">
-                <span className="font-mono-tech tabular-nums text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+                <span className="font-mono-tech tabular-nums text-[11px] text-[var(--muted)]">
                   {d.minutes}d
                 </span>
-                <div className="flex h-28 w-full items-end rounded-lg bg-[#f3ecdf] p-1 dark:bg-[#29231e]">
+                <div className="flex h-28 w-full items-end rounded-lg bg-[var(--bg)] p-1">
                   <div
-                    className="w-full origin-bottom rounded-md bg-[#b84a27] transition-transform duration-300 dark:bg-[#e07a52]"
+                    className="w-full origin-bottom rounded-md bg-[var(--accent)] transition-transform duration-300"
                     style={{
                       height: '100%',
                       transform: `scaleY(${Math.max(0.03, d.minutes / weeklyChart.maxMin)})`,
                     }}
                   />
                 </div>
-                <span className="text-xs font-semibold text-[#5a5147] dark:text-[#b5a99a]">
+                <span className="text-xs font-semibold text-[var(--ink)]">
                   {d.label}
                 </span>
               </div>
@@ -884,37 +831,27 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
         </section>
       )}
 
-      {/* Opened Panel: 4. Subject Progress */}
+      {/* Active Panel: 4. Subject Progress */}
       {activePanel === 'subjects' && (
-        <section className="rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-5 dark:border-[#302923] dark:bg-[#1f1a17]">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
-              Ders Bazlı İlerleme & Test Ortalaması
-            </h3>
-            <button
-              type="button"
-              onClick={() => setActivePanel(null)}
-              aria-label="Paneli kapat"
-              className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+        <section className="coach-card p-5">
+          <h3 className="font-editorial text-base font-semibold text-[var(--ink)]">
+            Ders Bazlı İlerleme &amp; Test Ortalaması
+          </h3>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {subjectAnalytics.map((s) => (
               <div key={s.subject.id}>
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+                  <span className="truncate font-semibold text-[var(--ink)]">
                     {s.subject.name}
                   </span>
-                  <span className="font-mono-tech tabular-nums shrink-0 text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+                  <span className="font-mono-tech tabular-nums shrink-0 text-[11px] text-[var(--muted)]">
                     {s.completed}/{s.total} · {formatDuration(s.totalSeconds)}
                     {s.testAccuracy !== null ? ` · Test %${s.testAccuracy}` : ''}
                   </span>
                 </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#ebe2d2] dark:bg-[#2d2620]">
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg)]">
                   <div
-                    className="h-full w-full origin-left rounded-full bg-[#2d6a4f] transition-transform duration-300 dark:bg-[#52b788]"
+                    className="h-full w-full origin-left rounded-full bg-[var(--sage)] transition-transform duration-300"
                     style={{ transform: `scaleX(${s.percent / 100})` }}
                   />
                 </div>
@@ -924,46 +861,36 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
         </section>
       )}
 
-      {/* Opened Panel: 5. Study Log History */}
+      {/* Active Panel: 5. Study Log History */}
       {activePanel === 'logs' && (
-        <section className="space-y-4 rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-5 dark:border-[#302923] dark:bg-[#1f1a17]">
+        <section className="coach-card space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
+            <h3 className="font-editorial text-base font-semibold text-[var(--ink)]">
               Çalışma Geçmişi ({logs.length} oturum)
             </h3>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowLogForm((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#b84a27] px-3 py-1.5 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Manuel Süre Ekle
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePanel(null)}
-                aria-label="Paneli kapat"
-                className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowLogForm((v) => !v)}
+              className="btn-primary inline-flex min-h-[34px] items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Manuel Süre Ekle
+            </button>
           </div>
 
           {showLogForm && (
-            <div className="space-y-2.5 rounded-xl border border-[#e4dac8] bg-[#f8f3e9] p-4 dark:border-[#302923] dark:bg-[#181411]">
+            <div className="space-y-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 <input
                   type="date"
                   value={logDate}
                   onChange={(e) => setLogDate(e.target.value)}
-                  className="font-mono-tech rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1.5 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                  className="font-mono-tech rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
                 />
                 <select
                   value={logTopicId}
                   onChange={(e) => setLogTopicId(e.target.value)}
-                  className="rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1.5 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                  className="rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
                 >
                   {visibleTopics.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -977,12 +904,12 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                   value={logMinutes}
                   onChange={(e) => setLogMinutes(Number(e.target.value) || 1)}
                   placeholder="Dakika"
-                  className="font-mono-tech rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1.5 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                  className="font-mono-tech rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
                 />
                 <select
                   value={logEval}
                   onChange={(e) => setLogEval(e.target.value as StudyLogEntry['evaluation'])}
-                  className="rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2.5 py-1.5 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                  className="rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
                 >
                   <option value="Verimli">Verimli</option>
                   <option value="Orta">Orta</option>
@@ -995,12 +922,12 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                   value={logDesc}
                   onChange={(e) => setLogDesc(e.target.value)}
                   placeholder="Kısa çalışma notu..."
-                  className="flex-1 rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-3 py-1.5 text-xs text-[#231f1b] placeholder-[#8b7f72] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3] dark:placeholder-[#7d7266]"
+                  className="flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 text-xs text-[var(--ink)] placeholder-[var(--muted)]"
                 />
                 <button
                   type="button"
                   onClick={handleSaveManualLog}
-                  className="rounded-lg bg-[#b84a27] px-4 py-1.5 text-xs font-semibold text-[#fffdf8] hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68]"
+                  className="btn-primary px-4 py-1.5 text-xs font-semibold"
                 >
                   Kaydet
                 </button>
@@ -1009,11 +936,11 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
           )}
 
           {logs.length === 0 ? (
-            <p className="py-8 text-center text-xs text-[#6c6358] dark:text-[#a69b8d]">
+            <p className="py-8 text-center text-xs text-[var(--muted)]">
               Henüz çalışma kaydı yok. Odak kronometresini başlat veya manuel süre ekle.
             </p>
           ) : (
-            <div className="divide-y divide-[#efe7d8] dark:divide-[#2c251f]">
+            <div className="divide-y divide-[var(--line)]">
               {logs.map((log) => (
                 <div
                   key={log.id}
@@ -1026,13 +953,13 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                         min={1}
                         value={editMinutes}
                         onChange={(e) => setEditMinutes(Number(e.target.value) || 1)}
-                        className="font-mono-tech w-20 rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2 py-1 text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                        className="font-mono-tech w-20 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2 py-1 text-[var(--ink)]"
                       />
                       <input
                         type="text"
                         value={editDesc}
                         onChange={(e) => setEditDesc(e.target.value)}
-                        className="flex-1 rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2 py-1 text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                        className="flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-2 py-1 text-[var(--ink)]"
                       />
                       <button
                         type="button"
@@ -1043,7 +970,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                           });
                           setEditingLogId(null);
                         }}
-                        className="rounded-lg bg-[#b84a27] px-3 py-1 font-semibold text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]"
+                        className="btn-primary px-3 py-1 font-semibold"
                       >
                         Kaydet
                       </button>
@@ -1051,16 +978,16 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                   ) : (
                     <>
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+                        <div className="font-semibold text-[var(--ink)]">
                           {log.topicTitle}
                         </div>
-                        <div className="mt-0.5 text-[#6c6358] dark:text-[#a69b8d]">
+                        <div className="mt-0.5 text-[var(--muted)]">
                           {formatTurkishDate(log.date)} · {log.subjectName} · {log.evaluation} ·{' '}
                           {log.description}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono-tech tabular-nums font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+                      <div className="flex items-center gap-1">
+                        <span className="font-mono-tech tabular-nums mr-1 font-semibold text-[var(--ink)]">
                           {formatDuration(log.durationSeconds)}
                         </span>
                         <button
@@ -1071,17 +998,17 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
                             setEditMinutes(Math.max(1, Math.round(log.durationSeconds / 60)));
                           }}
                           aria-label="Kaydı düzenle"
-                          className="rounded-lg p-1 text-[#8b7f72] hover:bg-[#ebe2d2] dark:hover:bg-[#29231e]"
+                          className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                         >
-                          <Edit3 className="h-3.5 w-3.5" />
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeleteLog(log.id)}
                           aria-label="Kaydı sil"
-                          className="rounded-lg p-1 text-[#8b7f72] hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                          className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </>

@@ -43,16 +43,16 @@ const MinimalTooltip: React.FC<CustomTooltipProps> = ({ active, payload, metric 
   const point = payload[0].payload;
 
   return (
-    <div className="rounded-xl border border-[#e4dac8] bg-[#fffdf8] px-3 py-2.5 text-xs shadow-sm dark:border-[#362f28] dark:bg-[#1f1a17]">
-      <div className="font-semibold text-[#231f1b] dark:text-[#f4ede3]">{point.topicTitle}</div>
-      <div className="mt-0.5 text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+    <div className="coach-card px-3 py-2.5 text-xs">
+      <div className="font-semibold text-[var(--ink)]">{point.topicTitle}</div>
+      <div className="mt-0.5 text-[11px] text-[var(--muted)]">
         {point.shortDate} · {point.subjectName}
       </div>
       <div className="font-mono-tech tabular-nums mt-2 flex items-center gap-3 text-xs">
-        <span className="font-bold text-[#b84a27] dark:text-[#e07a52]">
+        <span className="font-semibold text-[var(--accent)]">
           {metric === 'accuracy' ? `%${point.accuracy} başarı` : `${point.net} net`}
         </span>
-        <span className="text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+        <span className="text-[11px] text-[var(--muted)]">
           {point.correct}D · {point.wrong}Y · {point.blank}B
         </span>
       </div>
@@ -77,10 +77,10 @@ export const TestTrendChart: React.FC<TestTrendChartProps> = ({
   const summary = useMemo(() => summarizeTestTrend(points), [points]);
 
   const isDark = theme === 'dark';
-  const strokeColor = isDark ? '#e07a52' : '#b84a27';
-  const gridColor = isDark ? '#302923' : '#ece3d3';
-  const axisColor = isDark ? '#9e9283' : '#7b7063';
-  const dotFill = isDark ? '#1f1a17' : '#fffdf8';
+  const strokeColor = isDark ? '#e07a52' : '#b54726';
+  const gridColor = isDark ? '#2c2824' : '#e6e3dc';
+  const axisColor = isDark ? '#a39c92' : '#625e57';
+  const dotFill = isDark ? '#1c1a18' : '#ffffff';
 
   const activeDelta = metric === 'accuracy' ? summary.accuracyDelta : summary.netDelta;
   const activeAverage = metric === 'accuracy' ? summary.averageAccuracy : summary.averageNet;
@@ -88,20 +88,20 @@ export const TestTrendChart: React.FC<TestTrendChartProps> = ({
   return (
     <section
       data-testid="test-trend-chart-section"
-      className="rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-5 dark:border-[#302923] dark:bg-[#1f1a17]"
+      className="coach-card p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-editorial text-base font-semibold tracking-tight text-[#231f1b] dark:text-[#f4ede3]">
+          <h3 className="font-editorial text-base font-semibold tracking-tight text-[var(--ink)]">
             Son Test Sonuçları Gelişimi
           </h3>
           {summary.count > 0 ? (
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#6c6358] dark:text-[#a69b8d]">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
               <span className="font-mono-tech tabular-nums">Son {summary.count} test</span>
               <span aria-hidden="true">·</span>
               <span>
                 Ortalama{' '}
-                <strong className="font-mono-tech tabular-nums font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+                <strong className="font-mono-tech tabular-nums font-semibold text-[var(--ink)]">
                   {metric === 'accuracy'
                     ? `%${summary.averageAccuracy}`
                     : `${summary.averageNet} net`}
@@ -113,18 +113,18 @@ export const TestTrendChart: React.FC<TestTrendChartProps> = ({
                   <span
                     className={`font-mono-tech tabular-nums inline-flex items-center gap-1 font-semibold ${
                       activeDelta > 0
-                        ? 'text-[#2d6a4f] dark:text-[#52b788]'
+                        ? 'text-[var(--sage)]'
                         : activeDelta < 0
-                        ? 'text-[#b84a27] dark:text-[#e07a52]'
-                        : 'text-[#6c6358] dark:text-[#a69b8d]'
+                        ? 'text-[var(--accent)]'
+                        : 'text-[var(--muted)]'
                     }`}
                   >
                     {activeDelta > 0 ? (
-                      <TrendingUp className="h-3.5 w-3.5" />
+                      <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
                     ) : activeDelta < 0 ? (
-                      <TrendingDown className="h-3.5 w-3.5" />
+                      <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
                     ) : (
-                      <Minus className="h-3.5 w-3.5" />
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
                     {activeDelta > 0 ? '+' : ''}
                     {metric === 'accuracy' ? `${activeDelta}%` : `${activeDelta} net`}
@@ -133,20 +133,20 @@ export const TestTrendChart: React.FC<TestTrendChartProps> = ({
               )}
             </div>
           ) : (
-            <p className="mt-1 text-xs text-[#6c6358] dark:text-[#a69b8d]">
-              Girdiğin konu testleri burada kronolojik çizgi grafikle takip edilir.
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              Girdiğin konu testleri ve PDF denemeleri burada kronolojik çizgi grafikle takip edilir.
             </p>
           )}
         </div>
 
-        <div className="inline-flex rounded-xl bg-[#f1eadc] p-0.5 dark:bg-[#171310]">
+        <div className="inline-flex rounded-lg bg-[var(--bg)] p-0.5">
           <button
             type="button"
             onClick={() => setMetric('accuracy')}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+            className={`btn-tactile rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
               metric === 'accuracy'
-                ? 'bg-[#fffdf8] text-[#231f1b] shadow-xs dark:bg-[#e07a52] dark:text-[#151210]'
-                : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
+                ? 'bg-[var(--card)] text-[var(--ink)] border border-[var(--line)]'
+                : 'border border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
             }`}
           >
             Başarı (%)
@@ -154,10 +154,10 @@ export const TestTrendChart: React.FC<TestTrendChartProps> = ({
           <button
             type="button"
             onClick={() => setMetric('net')}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+            className={`btn-tactile rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
               metric === 'net'
-                ? 'bg-[#fffdf8] text-[#231f1b] shadow-xs dark:bg-[#e07a52] dark:text-[#151210]'
-                : 'text-[#6c6358] hover:text-[#231f1b] dark:text-[#a69b8d] dark:hover:text-[#f4ede3]'
+                ? 'bg-[var(--card)] text-[var(--ink)] border border-[var(--line)]'
+                : 'border border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
             }`}
           >
             Net
@@ -166,17 +166,17 @@ export const TestTrendChart: React.FC<TestTrendChartProps> = ({
       </div>
 
       {points.length === 0 ? (
-        <div className="mt-4 flex min-h-[190px] flex-col items-center justify-center rounded-xl border border-dashed border-[#d7cab6] px-4 py-8 text-center dark:border-[#3c332b]">
-          <p className="max-w-sm text-xs text-[#6c6358] dark:text-[#a69b8d]">
+        <div className="mt-4 flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--line-strong)] px-4 py-8 text-center">
+          <p className="max-w-sm text-xs text-[var(--muted)]">
             Henüz kayıtlı test sonucun yok. İlk konu testini kaydettiğinde başarı ve net gelişim eğrin otomatik çizilecek.
           </p>
           {onRequestAddTest && (
             <button
               type="button"
               onClick={onRequestAddTest}
-              className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl bg-[#b84a27] px-4 py-2 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68]"
+              className="btn-primary mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               İlk Test Sonucunu Gir
             </button>
           )}
@@ -227,7 +227,7 @@ export const TestTrendChart: React.FC<TestTrendChartProps> = ({
           </div>
 
           {points.length === 1 && (
-            <p className="mt-2 text-center text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+            <p className="mt-2 text-center text-[11px] text-[var(--muted)]">
               Trend çizgisini görmek için en az bir test sonucu daha ekle.
             </p>
           )}

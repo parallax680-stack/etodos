@@ -122,34 +122,38 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
         }}
         aria-label={nextHint}
         title={done ? 'Tamamlandı' : working ? 'Çalışıyorum' : 'Sırada'}
-        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition ${
-          done
-            ? 'bg-[#2d6a4f] text-[#fffdf8] dark:bg-[#52b788] dark:text-[#151210]'
-            : working
-            ? 'border-2 border-[#b84a27] bg-[#b84a27]/12 text-[#b84a27] dark:border-[#e07a52] dark:bg-[#e07a52]/15 dark:text-[#e07a52]'
-            : 'border-2 border-[#cfc2ac] text-transparent hover:border-[#2d6a4f] dark:border-[#4b4036] dark:hover:border-[#52b788]'
-        }`}
+        className="btn-tactile flex h-9 w-9 -m-1.5 shrink-0 items-center justify-center rounded-lg"
       >
-        {done ? (
-          <Check className="h-3.5 w-3.5 stroke-[2.6]" />
-        ) : working ? (
-          <CircleDot className="h-3.5 w-3.5" />
-        ) : (
-          <Circle className="h-3 w-3" />
-        )}
+        <span
+          className={`flex h-5 w-5 items-center justify-center rounded-full transition-colors ${
+            done
+              ? 'bg-[var(--sage)] text-white dark:text-[#121110]'
+              : working
+              ? 'border-[1.5px] border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'border-[1.5px] border-[var(--line-strong)] text-transparent hover:border-[var(--sage)]'
+          }`}
+        >
+          {done ? (
+            <Check className="h-3 w-3 stroke-[2.75]" aria-hidden="true" />
+          ) : working ? (
+            <CircleDot className="h-3 w-3" aria-hidden="true" />
+          ) : (
+            <Circle className="h-2.5 w-2.5" aria-hidden="true" />
+          )}
+        </span>
       </button>
     );
   };
 
   return (
-    <div className="min-w-0 space-y-5 sm:space-y-6">
+    <div className="animate-panel-enter min-w-0 space-y-5 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-[30px] leading-tight font-bold tracking-tight text-[#231f1b] dark:text-[#f4ede3]">
-            Müfredat ve Öncelik Rotası
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
+            Yol Haritası
           </h2>
-          <p className="mt-1 max-w-2xl text-xs text-[#6c6358] dark:text-[#a69b8d]">{subtitle}</p>
+          <p className="mt-1 max-w-2xl text-xs text-[var(--muted)] sm:text-[13px]">{subtitle}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -159,13 +163,13 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
               setEditMode((v) => !v);
               setShowAddSubj(false);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+            className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
               editMode
-                ? 'border-[#b84a27] bg-[#b84a27]/10 text-[#b84a27] dark:border-[#e07a52] dark:bg-[#e07a52]/15 dark:text-[#e07a52]'
-                : 'border-[#e4dac8] bg-[#fffdf8] text-[#5a5147] hover:bg-[#ebe2d2] dark:border-[#302923] dark:bg-[#1f1a17] dark:text-[#b5a99a] dark:hover:bg-[#29231e]'
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'border-[var(--line-strong)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)]'
             }`}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
             {editMode ? 'Düzenlemeyi Kapat' : 'Müfredatı Düzenle'}
           </button>
 
@@ -173,19 +177,19 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
             <button
               type="button"
               onClick={() => setShowAddSubj((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#b84a27] px-3.5 py-2 text-xs font-semibold text-[#fffdf8] hover:bg-[#9d3c1e] dark:bg-[#e07a52] dark:text-[#151210] whitespace-nowrap shrink-0"
+              className="btn-primary inline-flex min-h-[36px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Yeni Ders
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Phase Navigation + Search Bar in One Compact Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          className="inline-flex flex-wrap gap-1 rounded-xl border border-[#e4dac8] bg-[#fffdf8] p-1 dark:border-[#302923] dark:bg-[#1f1a17]"
+          className="inline-flex flex-wrap gap-1 rounded-lg border border-[var(--line)] bg-[var(--card)] p-1"
           role="tablist"
           aria-label="Müfredat havuzları"
         >
@@ -209,10 +213,10 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
               role="tab"
               aria-selected={pool === tab.id}
               onClick={() => setPool(tab.id)}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+              className={`btn-tactile min-h-[34px] rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap shrink-0 ${
                 pool === tab.id
-                  ? 'bg-[#b84a27] text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]'
-                  : 'text-[#5a5147] hover:bg-[#ebe2d2] dark:text-[#b5a99a] dark:hover:bg-[#29231e]'
+                  ? 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                  : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]'
               }`}
             >
               {tab.label}
@@ -221,22 +225,22 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
         </div>
 
         <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8b7f72]" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" aria-hidden="true" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Konu ara..."
             aria-label="Konu ara"
-            className="w-full rounded-xl border border-[#e4dac8] bg-[#fffdf8] py-2 pr-3 pl-9 text-xs text-[#231f1b] placeholder-[#8b7f72] focus:border-[#b84a27] focus:outline-none dark:border-[#302923] dark:bg-[#1f1a17] dark:text-[#f4ede3] dark:focus:border-[#e07a52]"
+            className="min-h-[38px] w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] py-2 pr-3 pl-9 text-xs text-[var(--ink)] placeholder-[var(--muted)] outline-none transition-colors focus:border-[var(--accent)]"
           />
         </div>
       </div>
 
       {/* Add Subject Form (only in edit mode) */}
       {editMode && showAddSubj && (
-        <div className="rounded-2xl border border-[#b84a27]/40 bg-[#fffdf8] p-4 dark:border-[#e07a52]/40 dark:bg-[#1f1a17]">
-          <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
+        <div className="coach-card border-[var(--accent)]/40 p-4">
+          <h3 className="text-sm font-semibold text-[var(--ink)]">
             Yeni Ders Ekle
           </h3>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -245,7 +249,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
               value={newSubjName}
               onChange={(e) => setNewSubjName(e.target.value)}
               placeholder="Ders adı..."
-              className="min-w-[200px] flex-1 rounded-xl border border-[#d7cab6] bg-[#f8f3e9] px-3 py-2 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+              className="min-w-[200px] flex-1 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
             />
             {pool === 'ags' && (
               <input
@@ -254,7 +258,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                 value={newSubjWeight}
                 onChange={(e) => setNewSubjWeight(e.target.value)}
                 placeholder="P1 Ağırlık %"
-                className="w-32 rounded-xl border border-[#d7cab6] bg-[#f8f3e9] px-3 py-2 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                className="w-32 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
               />
             )}
             <button
@@ -270,7 +274,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                 setNewSubjWeight('');
                 setShowAddSubj(false);
               }}
-              className="rounded-xl bg-[#b84a27] px-4 py-2 text-xs font-semibold text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]"
+              className="btn-primary px-4 py-2 text-xs font-semibold"
             >
               Kaydet
             </button>
@@ -309,18 +313,18 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
           return (
             <section
               key={subject.id}
-              className="min-w-0 overflow-hidden rounded-2xl border border-[#e4dac8] bg-[#fffdf8] p-4 sm:p-5 dark:border-[#302923] dark:bg-[#1f1a17]"
+              className="coach-card min-w-0 overflow-hidden p-4 sm:p-5"
             >
               {/* Subject Header */}
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="text-base font-bold tracking-tight text-[#231f1b] dark:text-[#f4ede3]">
+                  <h3 className="text-base font-semibold tracking-tight text-[var(--ink)]">
                     {subject.isOabt && settings.oabtBranchName
                       ? `${subject.name} (${settings.oabtBranchName})`
                       : subject.name}
                   </h3>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#6c6358] dark:text-[#a69b8d]">
-                    <span className="font-mono-tech tabular-nums font-semibold text-[#2d6a4f] dark:text-[#52b788]">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+                    <span className="font-mono-tech tabular-nums font-semibold text-[var(--sage)]">
                       {completedCount}/{allSubjectTopics.length} konu (%{percent})
                     </span>
                     {typeof subject.weightPercent === 'number' && !subject.isOabt && (
@@ -345,7 +349,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                             weightPercent: Number(e.target.value) || 0,
                           })
                         }
-                        className="font-mono-tech w-14 rounded-lg border border-[#d7cab6] bg-[#f8f3e9] px-2 py-1 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                        className="font-mono-tech w-14 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--ink)]"
                       />
                     )}
                     <button
@@ -353,9 +357,9 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                       onClick={() =>
                         setAddingTopicForSubj(addingTopicForSubj === subject.id ? null : subject.id)
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#d7cab6] px-2.5 py-1 text-xs font-medium text-[#231f1b] hover:bg-[#ebe2d2] dark:border-[#3e352d] dark:text-[#f4ede3] dark:hover:bg-[#29231e]"
+                      className="btn-tactile inline-flex items-center gap-1 rounded-md border border-[var(--line-strong)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] hover:bg-[var(--hover)]"
                     >
-                      <Plus className="h-3.5 w-3.5" /> Konu
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Konu
                     </button>
                     {subject.isCustom && (
                       <button
@@ -368,9 +372,9 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                           })
                         }
                         aria-label={`${subject.name} dersini sil`}
-                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
+                        className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--danger)] hover:bg-[var(--danger-soft)]"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -378,29 +382,29 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
               </div>
 
               {/* Progress hairline */}
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#ebe2d2] dark:bg-[#2d2620]">
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg)]">
                 <div
-                  className="h-full w-full origin-left rounded-full bg-[#2d6a4f] transition-transform duration-300 dark:bg-[#52b788]"
+                  className="h-full w-full origin-left rounded-full bg-[var(--sage)] transition-transform duration-300"
                   style={{ transform: `scaleX(${percent / 100})` }}
                 />
               </div>
 
               {/* Add Topic inline form */}
               {editMode && addingTopicForSubj === subject.id && (
-                <div className="mt-3 space-y-2 rounded-xl border border-[#d7cab6] bg-[#f8f3e9] p-3 dark:border-[#3e352d] dark:bg-[#181411]">
+                <div className="mt-3 space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
                   <input
                     type="text"
                     value={newTopicTitle}
                     onChange={(e) => setNewTopicTitle(e.target.value)}
                     placeholder="Yeni konu başlığı..."
-                    className="w-full rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-3 py-1.5 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                    className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                   <input
                     type="text"
                     value={newSubtopicsText}
                     onChange={(e) => setNewSubtopicsText(e.target.value)}
                     placeholder="Alt başlıklar (virgülle ayır, isteğe bağlı)"
-                    className="w-full rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-3 py-1.5 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                    className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                   <div className="flex gap-2">
                     <button
@@ -417,14 +421,14 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                         setNewSubtopicsText('');
                         setAddingTopicForSubj(null);
                       }}
-                      className="rounded-lg bg-[#b84a27] px-3 py-1.5 text-xs font-semibold text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]"
+                      className="btn-primary px-3 py-1.5 text-xs font-semibold"
                     >
                       Ekle
                     </button>
                     <button
                       type="button"
                       onClick={() => setAddingTopicForSubj(null)}
-                      className="rounded-lg px-3 py-1.5 text-xs text-[#6c6358] dark:text-[#a69b8d]"
+                      className="btn-tactile rounded-lg px-3 py-1.5 text-xs text-[var(--muted)] hover:text-[var(--ink)]"
                     >
                       Vazgeç
                     </button>
@@ -433,9 +437,9 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
               )}
 
               {/* Compact Topic List */}
-              <div className="mt-3.5 divide-y divide-[#efe7d8] dark:divide-[#2c251f]">
+              <div className="mt-3.5 divide-y divide-[var(--line)]">
                 {filteredTopics.length === 0 ? (
-                  <p className="py-5 text-center text-xs text-[#6c6358] dark:text-[#a69b8d]">
+                  <p className="py-5 text-center text-xs text-[var(--muted)]">
                     Aramaya uygun konu yok.
                   </p>
                 ) : (
@@ -458,7 +462,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                   type="text"
                                   value={editTopicTitle}
                                   onChange={(e) => setEditTopicTitle(e.target.value)}
-                                  className="flex-1 rounded-lg border border-[#b84a27] bg-[#fffdf8] px-2.5 py-1 text-xs text-[#231f1b] dark:border-[#e07a52] dark:bg-[#151210] dark:text-[#f4ede3]"
+                                  className="flex-1 rounded-lg border border-[var(--accent)] bg-[var(--card)] px-2.5 py-1 text-xs text-[var(--ink)] outline-none"
                                 />
                                 <button
                                   type="button"
@@ -468,7 +472,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                     }
                                     setEditingTopicId(null);
                                   }}
-                                  className="rounded-lg bg-[#b84a27] px-2.5 py-1 text-xs font-semibold text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]"
+                                  className="btn-primary px-2.5 py-1 text-xs font-semibold"
                                 >
                                   Kaydet
                                 </button>
@@ -479,10 +483,10 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                 onClick={() => onSelectTopic(topic)}
                                 className="min-w-0 flex-1 text-left"
                               >
-                                <div className="truncate text-[13px] font-semibold text-[#231f1b] transition-colors group-hover:text-[#b84a27] dark:text-[#f4ede3] dark:group-hover:text-[#e07a52]">
+                                <div className="truncate text-[13.5px] font-semibold text-[var(--ink)] transition-colors group-hover:text-[var(--accent)]">
                                   {topic.title}
                                 </div>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--muted)]">
                                   <span>
                                     {status === 'mastered' || status === 'completed_pending_review'
                                       ? 'Tamamlandı'
@@ -502,7 +506,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                     <>
                                       <span aria-hidden="true">·</span>
                                       <span className="font-mono-tech tabular-nums inline-flex items-center gap-0.5">
-                                        <Clock className="h-3 w-3" />
+                                        <Clock className="h-3 w-3" aria-hidden="true" />
                                         {formatDuration(studySec)}
                                       </span>
                                     </>
@@ -513,10 +517,10 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                       <span
                                         className={`font-mono-tech tabular-nums font-semibold ${
                                           testStats.masteryLevel === 'weak'
-                                            ? 'text-rose-700 dark:text-rose-400'
+                                            ? 'text-[var(--danger)]'
                                             : testStats.masteryLevel === 'developing'
-                                            ? 'text-amber-700 dark:text-amber-400'
-                                            : 'text-[#2d6a4f] dark:text-[#52b788]'
+                                            ? 'text-[var(--amber)]'
+                                            : 'text-[var(--sage)]'
                                         }`}
                                       >
                                         Test %{testStats.latestAccuracy}
@@ -528,16 +532,16 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                             )}
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-0.5 shrink-0">
                             {!editMode ? (
                               <button
                                 type="button"
                                 onClick={() => onStartTimer(topic.id)}
                                 aria-label={`${topic.title} için odaklan`}
-                                title="Kronometre Başlat"
-                                className="rounded-lg p-1.5 text-[#6c6358] opacity-80 transition hover:bg-[#b84a27]/12 hover:text-[#b84a27] group-hover:opacity-100 dark:text-[#a69b8d] dark:hover:bg-[#e07a52]/15 dark:hover:text-[#e07a52]"
+                                title="Odak Oturumu Başlat"
+                                className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
                               >
-                                <Play className="h-3.5 w-3.5" />
+                                <Play className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
                             ) : (
                               <>
@@ -548,9 +552,9 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                     setEditTopicTitle(topic.title);
                                   }}
                                   aria-label={`${topic.title} başlığını düzenle`}
-                                  className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
+                                  className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                                 >
-                                  <Edit3 className="h-3.5 w-3.5" />
+                                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
@@ -559,9 +563,9 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                     setMoveTargetSubjId(subject.id);
                                   }}
                                   aria-label={`${topic.title} konusunu taşı`}
-                                  className="rounded-lg p-1.5 text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]"
+                                  className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                                 >
-                                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                                  <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
@@ -573,9 +577,9 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                     })
                                   }
                                   aria-label={`${topic.title} konusunu sil`}
-                                  className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
+                                  className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--danger)] hover:bg-[var(--danger-soft)]"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                               </>
                             )}
@@ -583,12 +587,12 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                         </div>
 
                         {editMode && movingTopicId === topic.id && (
-                          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-[#f8f3e9] p-2 dark:bg-[#181411]">
+                          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-2">
                             <select
                               value={moveTargetSubjId}
                               onChange={(e) => setMoveTargetSubjId(e.target.value)}
                               aria-label="Hedef ders"
-                              className="min-w-0 max-w-full flex-1 rounded-lg border border-[#d7cab6] bg-[#fffdf8] px-2 py-1 text-xs text-[#231f1b] dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3]"
+                              className="min-w-0 max-w-full flex-1 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-2 py-1 text-xs text-[var(--ink)]"
                             >
                               {curriculum.subjects.map((s) => (
                                 <option key={s.id} value={s.id}>
@@ -607,7 +611,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                 }
                                 setMovingTopicId(null);
                               }}
-                              className="rounded-lg bg-[#b84a27] px-3 py-1 text-xs font-semibold text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]"
+                              className="btn-primary px-3 py-1 text-xs font-semibold"
                             >
                               Taşı
                             </button>
