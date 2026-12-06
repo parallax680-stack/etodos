@@ -1,0 +1,227 @@
+export type ExamPool = 'common' | 'ales' | 'ags';
+
+export type StudyPhase = 1 | 2 | 3;
+
+export type TopicStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'completed_pending_review'
+  | 'mastered';
+
+export type ThemeMode = 'light' | 'dark';
+
+export type NavTab =
+  | 'dashboard'
+  | 'curriculum'
+  | 'planner'
+  | 'pdf'
+  | 'journal'
+  | 'settings';
+
+export type TimerMode = 'stopwatch' | 'pomodoro';
+export type PomodoroPhase = 'work' | 'break';
+
+export interface CurriculumSource {
+  id: string;
+  title: string;
+  organization: string;
+  year: string;
+  url: string;
+  isOfficial: boolean;
+  note: string;
+}
+
+export interface CurriculumSubtopic {
+  id: string;
+  title: string;
+}
+
+export interface CurriculumSubject {
+  id: string;
+  pool: ExamPool;
+  name: string;
+  description?: string;
+  weightPercent?: number;
+  questionCount?: number;
+  isOabt?: boolean;
+  isOfficialScope: boolean;
+  isCustom?: boolean;
+  order: number;
+}
+
+export interface CurriculumTopic {
+  id: string;
+  pool: ExamPool;
+  subjectId: string;
+  title: string;
+  subtopics: CurriculumSubtopic[];
+  isOfficialScope: boolean;
+  scopeNote?: string;
+  isCustom?: boolean;
+  order: number;
+}
+
+export interface CurriculumData {
+  version: string;
+  lastUpdated: string;
+  sources: CurriculumSource[];
+  subjects: CurriculumSubject[];
+  topics: CurriculumTopic[];
+}
+
+export interface ReviewStage {
+  completed: boolean;
+  dueDate: string | null; // YYYY-MM-DD
+  completedAt: string | null; // YYYY-MM-DD
+}
+
+export interface TopicReviews {
+  r1: ReviewStage; // +3 gün (eski uyumluluk)
+  r2: ReviewStage; // +7 gün (Haftalık tekrar)
+  r3: ReviewStage; // +30 gün (Aylık pekiştirme)
+}
+
+export interface TopicAiMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  hasImage?: boolean;
+  createdAt: string;
+}
+
+export interface TopicProgress {
+  topicId: string;
+  status: TopicStatus;
+  completedAt: string | null; // YYYY-MM-DD
+  completedSubtopics?: string[];
+  reviews: TopicReviews;
+  /** Gün sonu (uyumadan önce) hızlı tekrarın yapıldığı son tarih YYYY-MM-DD */
+  endOfDayReviewedAt?: string | null;
+  note: string;
+  aiSummary: string | null;
+  aiSimpleExplanation: string | null;
+  aiChatHistory?: TopicAiMessage[];
+  totalStudySeconds: number;
+  updatedAt: string; // ISO
+}
+
+export interface TopicTestRecord {
+  id: string;
+  topicId: string;
+  date: string; // YYYY-MM-DD
+  correct: number;
+  wrong: number;
+  blank: number;
+  note?: string;
+  createdAt: string; // ISO
+}
+
+export interface TimerLap {
+  id: string;
+  index: number;
+  lapSeconds: number;
+  totalSeconds: number;
+  label: string;
+  createdAt: string;
+}
+
+export interface ActiveTimerState {
+  topicId: string | null;
+  mode: TimerMode;
+  startedAt: number | null; // epoch ms while running
+  accumulatedSeconds: number;
+  isRunning: boolean;
+  laps: TimerLap[];
+  pomodoroWorkMinutes: number;
+  pomodoroBreakMinutes: number;
+  pomodoroPhase: PomodoroPhase;
+  pomodoroCyclesCompleted: number;
+}
+
+export interface StudyLogEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  exam: 'ALES' | 'AGS' | 'ORTAK';
+  subjectId: string;
+  subjectName: string;
+  topicId: string;
+  topicTitle: string;
+  durationSeconds: number;
+  description: string;
+  evaluation: 'Verimli' | 'Orta' | 'Zorlayıcı';
+  source: 'timer' | 'manual';
+  createdAt: string; // ISO
+}
+
+export interface WeeklyPlanItem {
+  id: string;
+  weekStart: string; // YYYY-MM-DD (Pazartesi)
+  dayIndex: number; // 0 (Pzt) - 6 (Paz)
+  topicId: string;
+  plannedMinutes: number;
+  completed: boolean;
+  note: string;
+  createdAt: string;
+}
+
+export interface WeeklyDayConfig {
+  weekStart: string;
+  dayIndex: number;
+  targetMinutes: number;
+  note: string;
+}
+
+export interface GeminiModelConfig {
+  summary: string;
+  planner: string;
+  explain: string;
+}
+
+export interface AppSettings {
+  theme: ThemeMode;
+  alesDate: string; // YYYY-MM-DD
+  alesDateEstimated: boolean;
+  agsDate: string; // YYYY-MM-DD
+  agsDateEstimated: boolean;
+  dailyTargetMinutes: number;
+  oabtEnabled: boolean;
+  oabtBranchName: string;
+  geminiModels: GeminiModelConfig;
+  lastApiError: string | null;
+}
+
+export interface UserAppState {
+  progress: Record<string, TopicProgress>;
+  timer: ActiveTimerState;
+  logs: StudyLogEntry[];
+  testRecords: TopicTestRecord[];
+  weeklyPlans: WeeklyPlanItem[];
+  weeklyDayConfigs: Record<string, WeeklyDayConfig>;
+  settings: AppSettings;
+}
+
+export type ActivityCategory =
+  | 'topic'
+  | 'note'
+  | 'test'
+  | 'timer'
+  | 'plan'
+  | 'log'
+  | 'curriculum'
+  | 'settings';
+
+export interface ActivityEvent {
+  id: string;
+  timestamp: string; // ISO
+  category: ActivityCategory;
+  summary: string;
+  targetKey?: string; // used to coalesce rapid edits like typing a note
+}
+
+export interface FullBackupPayload {
+  appName: 'ales-ags-kokpit';
+  schemaVersion: number;
+  exportedAt: string;
+  curriculum: CurriculumData;
+  userState: UserAppState;
+}

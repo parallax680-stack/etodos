@@ -1,0 +1,381 @@
+{
+  "entities": {
+    "UserWorkspaceMeta": {
+      "title": "UserWorkspaceMeta",
+      "description": "Root workspace metadata, settings, focus timer state, day configs, and curriculum overrides for a single authenticated student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional display name shown in the sidebar account card."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Exam dates, theme preference, and AI model configuration."
+        },
+        "timer": {
+          "type": "object",
+          "description": "Synchronized focus stopwatch / Pomodoro state."
+        },
+        "weeklyDayConfigs": {
+          "type": "object",
+          "description": "Optional per-day notes and target metadata keyed by weekStart_dayIndex."
+        },
+        "curriculum": {
+          "type": "object",
+          "description": "Active curriculum snapshot including custom subjects and topics."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest workspace update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "settings",
+        "timer",
+        "weeklyDayConfigs",
+        "curriculum",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TopicProgressDoc": {
+      "title": "TopicProgressDoc",
+      "description": "Per-topic study progress, review schedule, personal notes, completed subtopics, and per-topic AI chat history.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the topic owner."
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Curriculum topic identifier matching document ID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["not_started", "in_progress", "completed_pending_review", "mastered"],
+          "description": "Current mastery state of the topic."
+        },
+        "totalStudySeconds": {
+          "type": "number",
+          "description": "Total accumulated study seconds for this topic."
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "ISO date when topic was completed, or empty string."
+        },
+        "endOfDayReviewedAt": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "ISO date when end-of-day review was marked complete, or empty string."
+        },
+        "reviews": {
+          "type": "object",
+          "description": "Spaced repetition review stages (r1, r2, r3)."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 40000,
+          "description": "Personal study notes for this topic."
+        },
+        "aiSummary": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "Optional saved AI summary text."
+        },
+        "aiSimpleExplanation": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "Optional saved simplified AI explanation."
+        },
+        "completedSubtopics": {
+          "type": "array",
+          "description": "List of completed subtopic IDs (max 60)."
+        },
+        "aiChatHistory": {
+          "type": "array",
+          "description": "Recent per-topic AI conversation turns (max 40)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "topicId",
+        "status",
+        "totalStudySeconds",
+        "completedAt",
+        "endOfDayReviewedAt",
+        "reviews",
+        "note",
+        "aiSummary",
+        "aiSimpleExplanation",
+        "completedSubtopics",
+        "aiChatHistory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudyLogDoc": {
+      "title": "StudyLogDoc",
+      "description": "Individual study session log recorded via focus timer or manual entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "logId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "exam": {
+          "type": "string",
+          "enum": ["ALES", "AGS", "ORTAK"]
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "subjectName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "topicTitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "evaluation": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "source": {
+          "type": "string",
+          "enum": ["timer", "manual"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "logId",
+        "date",
+        "exam",
+        "subjectId",
+        "subjectName",
+        "topicId",
+        "topicTitle",
+        "durationSeconds",
+        "description",
+        "evaluation",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TestRecordDoc": {
+      "title": "TestRecordDoc",
+      "description": "Recorded practice test attempt for a topic (correct, wrong, blank, optional note).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "correct": {
+          "type": "number"
+        },
+        "wrong": {
+          "type": "number"
+        },
+        "blank": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "recordId",
+        "topicId",
+        "date",
+        "correct",
+        "wrong",
+        "blank",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WeeklyPlanDoc": {
+      "title": "WeeklyPlanDoc",
+      "description": "Scheduled topic slot on the student's weekly planner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "planId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weekStart": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "dayIndex": {
+          "type": "number"
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plannedMinutes": {
+          "type": "number"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "planId",
+        "weekStart",
+        "dayIndex",
+        "topicId",
+        "plannedMinutes",
+        "completed",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserWorkspaceMeta"
+      },
+      "description": "Root private study workspace document owned exclusively by {userId}."
+    },
+    "/users/{userId}/topicProgress/{topicId}": {
+      "schema": {
+        "$ref": "#/entities/TopicProgressDoc"
+      },
+      "description": "Per-topic progress, notes, reviews, subtopics, and AI chat history owned by {userId}."
+    },
+    "/users/{userId}/studyLogs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/StudyLogDoc"
+      },
+      "description": "Individual study session logs owned by {userId}."
+    },
+    "/users/{userId}/testRecords/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/TestRecordDoc"
+      },
+      "description": "Topic test attempt results owned by {userId}."
+    },
+    "/users/{userId}/weeklyPlans/{planId}": {
+      "schema": {
+        "$ref": "#/entities/WeeklyPlanDoc"
+      },
+      "description": "Weekly study plan items owned by {userId}."
+    }
+  }
+}

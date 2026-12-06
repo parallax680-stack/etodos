@@ -1,0 +1,259 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildFullCockpitContext } from './aiContextBuilder';
+import {
+  ActiveTimerState,
+  AppSettings,
+  CurriculumData,
+  StudyLogEntry,
+  TopicProgress,
+  TopicTestRecord,
+  WeeklyDayConfig,
+  WeeklyPlanItem,
+} from '../types';
+
+const mockCurriculum: CurriculumData = {
+  version: '1.0',
+  lastUpdated: '2026-12-01',
+  sources: [],
+  subjects: [
+    {
+      id: 'subj-sozel',
+      pool: 'common',
+      name: 'Sözel Yetenek',
+      isOfficialScope: true,
+      order: 1,
+    },
+    {
+      id: 'subj-sayisal',
+      pool: 'common',
+      name: 'Sayısal Yetenek',
+      isOfficialScope: true,
+      order: 2,
+    },
+  ],
+  topics: [
+    {
+      id: 'top-paragraf',
+      pool: 'common',
+      subjectId: 'subj-sozel',
+      title: 'Paragrafta Anlam',
+      subtopics: [
+        { id: 's1', title: 'Ana Fikir' },
+        { id: 's2', title: 'Yardımcı Düşünce' },
+      ],
+      isOfficialScope: true,
+      order: 1,
+    },
+    {
+      id: 'top-problemler',
+      pool: 'common',
+      subjectId: 'subj-sayisal',
+      title: 'Temel Problemler',
+      subtopics: [
+        { id: 's3', title: 'Sayı Problemleri' },
+        { id: 's4', title: 'Yüzde Problemleri' },
+      ],
+      isOfficialScope: true,
+      order: 2,
+    },
+  ],
+};
+
+const mockSettings: AppSettings = {
+  theme: 'light',
+  alesDate: '2027-04-18',
+  alesDateEstimated: false,
+  agsDate: '2027-05-08',
+  agsDateEstimated: false,
+  dailyTargetMinutes: 120,
+  oabtEnabled: false,
+  oabtBranchName: '',
+  geminiModels: {
+    summary: 'gemini-4-hydrogen',
+    planner: 'gemini-4-hydrogen',
+    explain: 'gemini-4-hydrogen',
+  },
+  lastApiError: null,
+};
+
+test('buildFullCockpitContext includes all topic notes, unnoted gaps, subtopics, tests, logs, plans, and active timer', () => {
+  const progressMap: Record<string, TopicProgress> = {
+    'top-paragraf': {
+      topicId: 'top-paragraf',
+      status: 'in_progress',
+      completedAt: null,
+      completedSubtopics: ['s1'],
+      reviews: {
+        r1: { completed: false, dueDate: null, completedAt: null },
+        r2: { completed: false, dueDate: '2026-12-08', completedAt: null },
+        r3: { completed: false, dueDate: null, completedAt: null },
+      },
+      endOfDayReviewedAt: '2026-12-03',
+      note: 'Uzun paragraflarda önce soru kökünü oku; olumsuz köklerde şık ele. Yanlış anahtar AIzaSyFakeSecret1234567890 olmamalı.',
+      aiSummary: 'Paragraf taktiği özeti',
+      aiSimpleExplanation: null,
+      aiChatHistory: [
+        {
+          id: 'm1',
+          role: 'user',
+          text: 'Akışı bozan cümlede hep iki şık arasında kalıyorum',
+          createdAt: '2026-12-03T10:00:00Z',
+        },
+      ],
+      totalStudySeconds: 3600,
+      updatedAt: '2026-12-03T12:00:00Z',
+    },
+    'top-problemler': {
+      topicId: 'top-problemler',
+      status: 'in_progress',
+      completedAt: null,
+      completedSubtopics: [],
+      reviews: {
+        r1: { completed: false, dueDate: null, completedAt: null },
+        r2: { completed: false, dueDate: null, completedAt: null },
+        r3: { completed: false, dueDate: null, completedAt: null },
+      },
+      note: '',
+      aiSummary: null,
+      aiSimpleExplanation: null,
+      totalStudySeconds: 1800,
+      updatedAt: '2026-12-03T13:00:00Z',
+    },
+  };
+
+  const logs: StudyLogEntry[] = [
+    {
+      id: 'log-1',
+      date: '2026-12-04',
+      exam: 'ORTAK',
+      subjectId: 'subj-sozel',
+      subjectName: 'Sözel Yetenek',
+      topicId: 'top-paragraf',
+      topicTitle: 'Paragrafta Anlam',
+      durationSeconds: 2700,
+      description: '30 soru zamanlı çözüldü, hız biraz düştü',
+      evaluation: 'Orta',
+      source: 'timer',
+      createdAt: '2026-12-04T09:00:00Z',
+    },
+  ];
+
+  const testRecords: TopicTestRecord[] = [
+    {
+      id: 't-1',
+      topicId: 'top-paragraf',
+      date: '2026-12-04',
+      correct: 22,
+      wrong: 6,
+      blank: 2,
+      note: 'Son 10 soruda dikkat dağıldı',
+      createdAt: '2026-12-04T10:00:00Z',
+    },
+  ];
+
+  const weeklyPlans: WeeklyPlanItem[] = [
+    {
+      id: 'wp-1',
+      weekStart: '2026-11-30',
+      dayIndex: 4, // 2026-12-04
+      topicId: 'top-problemler',
+      plannedMinutes: 60,
+      completed: false,
+      note: 'Denklem kurma pratiği yap',
+      createdAt: '2026-12-01T08:00:00Z',
+    },
+  ];
+
+  const weeklyDayConfigs: Record<string, WeeklyDayConfig> = {
+    '2026-11-30:4': {
+      weekStart: '2026-11-30',
+      dayIndex: 4,
+      targetMinutes: 150,
+      note: 'Akşam 19:00 sonrası sessiz çalışma',
+    },
+  };
+
+  const timer: ActiveTimerState = {
+    topicId: 'top-problemler',
+    mode: 'stopwatch',
+    startedAt: Date.now(),
+    accumulatedSeconds: 420,
+    isRunning: true,
+    laps: [
+      {
+        id: 'lap-1',
+        index: 1,
+        lapSeconds: 300,
+        totalSeconds: 300,
+        label: 'İlk 10 soru',
+        createdAt: '2026-12-04T10:10:00Z',
+      },
+    ],
+    pomodoroWorkMinutes: 50,
+    pomodoroBreakMinutes: 10,
+    pomodoroPhase: 'work',
+    pomodoroCyclesCompleted: 0,
+  };
+
+  const result = buildFullCockpitContext({
+    curriculum: mockCurriculum,
+    progressMap,
+    logs,
+    testRecords,
+    weeklyPlans,
+    weeklyDayConfigs,
+    timer,
+    elapsedTimerSeconds: 420,
+    settings: mockSettings,
+    todayISO: '2026-12-04',
+  });
+
+  // Check stats
+  assert.equal(result.stats.visibleTopicsCount, 2);
+  assert.equal(result.stats.notedTopicsCount, 1);
+  assert.equal(result.stats.unnotedTopicsCount, 1);
+  assert.equal(result.stats.unnotedStudiedTopicsCount, 1);
+  assert.equal(result.stats.testRecordsCount, 1);
+  assert.equal(result.stats.logsCount, 1);
+  assert.equal(result.stats.weeklyPlansCount, 1);
+  assert.equal(result.stats.topicChatsCount, 1);
+  assert.equal(result.stats.truncated, false);
+
+  // Check serialized content includes every domain detail and surfaces full personal notes right in Section 3
+  assert.match(result.contextText, /Uzun paragraflarda önce soru kökünü oku/);
+  assert.ok(
+    result.contextText.indexOf('Uzun paragraflarda önce soru kökünü oku') <
+      result.contextText.indexOf('### 4.'),
+    'Full personal notes should appear prominently in Section 3 before Section 4'
+  );
+  assert.doesNotMatch(result.contextText, /AIzaSyFakeSecret/);
+  assert.match(result.contextText, /\[GİZLİ\]/);
+  assert.match(result.contextText, /Biten alt başlıklar: Ana Fikir/);
+  assert.match(result.contextText, /Kalan alt başlıklar: Yardımcı Düşünce/);
+  assert.match(result.contextText, /Çalışılmış Ama Henüz Not Alınmamış Konular \(1\): Temel Problemler/);
+  assert.match(result.contextText, /Akışı bozan cümlede hep iki şık arasında kalıyorum/);
+  assert.match(result.contextText, /22D 6Y 2B \(Toplam 30, Net 20.5, %73\)/);
+  assert.match(result.contextText, /Son 10 soruda dikkat dağıldı/);
+  assert.match(result.contextText, /30 soru zamanlı çözüldü, hız biraz düştü/);
+  assert.match(result.contextText, /Denklem kurma pratiği yap/);
+  assert.match(result.contextText, /Akşam 19:00 sonrası sessiz çalışma/);
+  assert.match(result.contextText, /ŞU AN ÇALIŞIYOR/);
+  assert.match(result.contextText, /İlk 10 soru/);
+});
+
+test('buildFullCockpitContext enforces maxChars cap safely', () => {
+  const result = buildFullCockpitContext({
+    curriculum: mockCurriculum,
+    progressMap: {},
+    logs: [],
+    testRecords: [],
+    weeklyPlans: [],
+    settings: mockSettings,
+    todayISO: '2026-12-04',
+    maxChars: 350,
+  });
+
+  assert.equal(result.stats.truncated, true);
+  assert.ok(result.contextText.length <= 360);
+});

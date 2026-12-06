@@ -1,0 +1,591 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HARDENED PRIMITIVES ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isOptionalIsoDate(val) {
+      return val is string && (val.size() == 0 || isIsoDate(val));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function workspaceExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidWorkspaceMeta(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'settings',
+          'timer',
+          'weeklyDayConfigs',
+          'curriculum',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'displayName',
+          'settings',
+          'timer',
+          'weeklyDayConfigs',
+          'curriculum',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.settings is map
+        && data.settings.keys().hasOnly([
+          'alesDate',
+          'agsDate',
+          'alesDateEstimated',
+          'agsDateEstimated',
+          'dailyTargetMinutes',
+          'oabtEnabled',
+          'oabtBranchName',
+          'theme',
+          'geminiModels'
+        ])
+        && isIsoDate(data.settings.alesDate)
+        && isIsoDate(data.settings.agsDate)
+        && data.settings.alesDateEstimated is bool
+        && data.settings.agsDateEstimated is bool
+        && data.settings.dailyTargetMinutes is number
+        && data.settings.dailyTargetMinutes >= 15
+        && data.settings.dailyTargetMinutes <= 720
+        && data.settings.oabtEnabled is bool
+        && data.settings.oabtBranchName is string
+        && data.settings.oabtBranchName.size() <= 120
+        && data.settings.theme in ['light', 'dark']
+        && data.settings.geminiModels is map
+        && data.settings.geminiModels.keys().hasAll(['summary', 'planner', 'explain'])
+        && data.settings.geminiModels.keys().hasOnly(['summary', 'planner', 'explain'])
+        && data.settings.geminiModels.summary is string
+        && data.settings.geminiModels.summary.size() <= 80
+        && data.settings.geminiModels.planner is string
+        && data.settings.geminiModels.planner.size() <= 80
+        && data.settings.geminiModels.explain is string
+        && data.settings.geminiModels.explain.size() <= 80
+        && data.timer is map
+        && data.timer.keys().hasOnly([
+          'topicId',
+          'mode',
+          'startedAt',
+          'accumulatedSeconds',
+          'isRunning',
+          'laps',
+          'pomodoroPhase',
+          'pomodoroWorkMinutes',
+          'pomodoroBreakMinutes',
+          'pomodoroCyclesCompleted'
+        ])
+        && (data.timer.topicId == null || (data.timer.topicId is string && data.timer.topicId.size() <= 128))
+        && data.timer.mode in ['stopwatch', 'pomodoro']
+        && (data.timer.startedAt == null || data.timer.startedAt is number)
+        && data.timer.accumulatedSeconds is number
+        && data.timer.accumulatedSeconds >= 0
+        && data.timer.accumulatedSeconds <= 864000
+        && data.timer.isRunning is bool
+        && data.timer.laps is list
+        && data.timer.laps.size() <= 100
+        && (data.timer.laps.size() == 0 || data.timer.laps[0] is map)
+        && data.timer.pomodoroPhase in ['work', 'break']
+        && data.timer.pomodoroWorkMinutes is number
+        && data.timer.pomodoroWorkMinutes >= 5
+        && data.timer.pomodoroWorkMinutes <= 180
+        && data.timer.pomodoroBreakMinutes is number
+        && data.timer.pomodoroBreakMinutes >= 1
+        && data.timer.pomodoroBreakMinutes <= 60
+        && data.timer.pomodoroCyclesCompleted is number
+        && data.timer.pomodoroCyclesCompleted >= 0
+        && data.timer.pomodoroCyclesCompleted <= 1000
+        && data.weeklyDayConfigs is map
+        && data.weeklyDayConfigs.keys().size() <= 200
+        && data.curriculum is map
+        && data.curriculum.keys().hasAll(['version', 'lastUpdated', 'subjects', 'topics'])
+        && data.curriculum.keys().hasOnly(['version', 'lastUpdated', 'subjects', 'topics'])
+        && data.curriculum.version is string
+        && data.curriculum.version.size() <= 60
+        && data.curriculum.lastUpdated is string
+        && data.curriculum.lastUpdated.size() <= 32
+        && data.curriculum.subjects is list
+        && data.curriculum.subjects.size() <= 40
+        && (data.curriculum.subjects.size() == 0 || data.curriculum.subjects[0] is map)
+        && data.curriculum.topics is list
+        && data.curriculum.topics.size() <= 250
+        && (data.curriculum.topics.size() == 0 || data.curriculum.topics[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTopicProgress(data, userId, topicId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'topicId',
+          'status',
+          'totalStudySeconds',
+          'completedAt',
+          'endOfDayReviewedAt',
+          'reviews',
+          'note',
+          'aiSummary',
+          'aiSimpleExplanation',
+          'completedSubtopics',
+          'aiChatHistory',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'topicId',
+          'status',
+          'totalStudySeconds',
+          'completedAt',
+          'endOfDayReviewedAt',
+          'reviews',
+          'note',
+          'aiSummary',
+          'aiSimpleExplanation',
+          'completedSubtopics',
+          'aiChatHistory',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.topicId)
+        && data.topicId == topicId
+        && data.status in ['not_started', 'in_progress', 'completed_pending_review', 'mastered']
+        && data.totalStudySeconds is number
+        && data.totalStudySeconds >= 0
+        && data.totalStudySeconds <= 36000000
+        && isOptionalIsoDate(data.completedAt)
+        && isOptionalIsoDate(data.endOfDayReviewedAt)
+        && data.reviews is map
+        && data.reviews.keys().hasAll(['r1', 'r2', 'r3'])
+        && data.reviews.keys().hasOnly(['r1', 'r2', 'r3'])
+        && data.reviews.r1 is map
+        && data.reviews.r2 is map
+        && data.reviews.r3 is map
+        && data.note is string
+        && data.note.size() <= 40000
+        && data.aiSummary is string
+        && data.aiSummary.size() <= 20000
+        && data.aiSimpleExplanation is string
+        && data.aiSimpleExplanation.size() <= 20000
+        && data.completedSubtopics is list
+        && data.completedSubtopics.size() <= 60
+        && (data.completedSubtopics.size() == 0 || data.completedSubtopics[0] is string)
+        && data.aiChatHistory is list
+        && data.aiChatHistory.size() <= 40
+        && (data.aiChatHistory.size() == 0 || data.aiChatHistory[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyLog(data, userId, logId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'logId',
+          'date',
+          'exam',
+          'subjectId',
+          'subjectName',
+          'topicId',
+          'topicTitle',
+          'durationSeconds',
+          'description',
+          'evaluation',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'logId',
+          'date',
+          'exam',
+          'subjectId',
+          'subjectName',
+          'topicId',
+          'topicTitle',
+          'durationSeconds',
+          'description',
+          'evaluation',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.logId)
+        && data.logId == logId
+        && isIsoDate(data.date)
+        && data.exam in ['ALES', 'AGS', 'ORTAK']
+        && data.subjectId is string
+        && data.subjectId.size() <= 128
+        && data.subjectName is string
+        && data.subjectName.size() <= 160
+        && data.topicId is string
+        && data.topicId.size() <= 128
+        && data.topicTitle is string
+        && data.topicTitle.size() <= 200
+        && data.durationSeconds is number
+        && data.durationSeconds >= 1
+        && data.durationSeconds <= 86400
+        && data.description is string
+        && data.description.size() <= 500
+        && data.evaluation is string
+        && data.evaluation.size() <= 60
+        && data.source in ['timer', 'manual']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestRecord(data, userId, recordId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'recordId',
+          'topicId',
+          'date',
+          'correct',
+          'wrong',
+          'blank',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'recordId',
+          'topicId',
+          'date',
+          'correct',
+          'wrong',
+          'blank',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.recordId)
+        && data.recordId == recordId
+        && isValidId(data.topicId)
+        && isIsoDate(data.date)
+        && data.correct is number
+        && data.correct >= 0
+        && data.correct <= 500
+        && data.wrong is number
+        && data.wrong >= 0
+        && data.wrong <= 500
+        && data.blank is number
+        && data.blank >= 0
+        && data.blank <= 500
+        && (data.correct + data.wrong + data.blank) > 0
+        && data.note is string
+        && data.note.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWeeklyPlan(data, userId, planId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'planId',
+          'weekStart',
+          'dayIndex',
+          'topicId',
+          'plannedMinutes',
+          'completed',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'planId',
+          'weekStart',
+          'dayIndex',
+          'topicId',
+          'plannedMinutes',
+          'completed',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.planId)
+        && data.planId == planId
+        && isIsoDate(data.weekStart)
+        && data.dayIndex is int
+        && data.dayIndex >= 0
+        && data.dayIndex <= 6
+        && isValidId(data.topicId)
+        && data.plannedMinutes is number
+        && data.plannedMinutes >= 5
+        && data.plannedMinutes <= 720
+        && data.completed is bool
+        && data.note is string
+        && data.note.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidWorkspaceMeta(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidWorkspaceMeta(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update workspace settings or display name
+          incoming().diff(existing()).affectedKeys().hasOnly(['settings', 'displayName', 'updatedAt'])
+          ||
+          // Action: Update active focus timer state
+          incoming().diff(existing()).affectedKeys().hasOnly(['timer', 'updatedAt'])
+          ||
+          // Action: Update weekly day configurations
+          incoming().diff(existing()).affectedKeys().hasOnly(['weeklyDayConfigs', 'updatedAt'])
+          ||
+          // Action: Update custom curriculum or restore full workspace backup
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'settings',
+            'timer',
+            'weeklyDayConfigs',
+            'curriculum',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection 1: Per-topic progress, notes, reviews, and AI chat
+      match /topicProgress/{topicId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidTopicProgress(incoming(), userId, topicId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidTopicProgress(incoming(), userId, topicId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().topicId == existing().topicId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId)
+          && (
+            // Action: Update personal notes or AI chat/summaries
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'note',
+              'aiSummary',
+              'aiSimpleExplanation',
+              'aiChatHistory',
+              'updatedAt'
+            ])
+            ||
+            // Action: Update study status, subtopics, reviews, or study duration
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'totalStudySeconds',
+              'completedAt',
+              'endOfDayReviewedAt',
+              'reviews',
+              'completedSubtopics',
+              'note',
+              'aiSummary',
+              'aiSimpleExplanation',
+              'aiChatHistory',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && workspaceExists(userId);
+      }
+
+      // Subcollection 2: Study session logs
+      match /studyLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidStudyLog(incoming(), userId, logId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidStudyLog(incoming(), userId, logId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().logId == existing().logId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId)
+          && (
+            // Action: Edit study log details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'durationSeconds',
+              'description',
+              'evaluation',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && workspaceExists(userId);
+      }
+
+      // Subcollection 3: Practice test records
+      match /testRecords/{recordId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(recordId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidTestRecord(incoming(), userId, recordId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidTestRecord(incoming(), userId, recordId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().recordId == existing().recordId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId)
+          && (
+            // Action: Edit test counts or note
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'correct',
+              'wrong',
+              'blank',
+              'note',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && workspaceExists(userId);
+      }
+
+      // Subcollection 4: Weekly study plan items
+      match /weeklyPlans/{planId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(planId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(planId)
+          && isValidWeeklyPlan(incoming(), userId, planId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(planId)
+          && isValidWeeklyPlan(incoming(), userId, planId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().planId == existing().planId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId)
+          && (
+            // Action: Toggle completion
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt'])
+            ||
+            // Action: Reschedule or edit planned duration/note
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'weekStart',
+              'dayIndex',
+              'plannedMinutes',
+              'completed',
+              'note',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(planId)
+          && workspaceExists(userId);
+      }
+    }
+  }
+}

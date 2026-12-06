@@ -1,0 +1,8 @@
+{
+  "name": "2027 ALES + MEB-AGS Çalışma Kokpiti",
+  "description": "2027 ALES ve MEB-AGS-P1 sınavları için öncelik sıralı müfredat, Pomodoro ve turlu odak kronometresi, test odaklı tekrar analizi ve Gemini AI çalışma koçu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

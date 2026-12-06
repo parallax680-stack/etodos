@@ -1,0 +1,14 @@
+node_modules
+dist
+dev-dist
+.env
+.env.local
+.aistudio
+*.tsbuildinfo
+bun.lock
+*.log
+server-pdf.ref.ts
+package-pdf.ref.json
+vite-pdf.ref.ts
+firebase-pdf.ref.json
+untitled.tsx
