@@ -15,6 +15,7 @@ import {
   Plus,
   MoonStar,
   CalendarCheck,
+  Check,
   ImagePlus,
   Bot,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import {
   CurriculumSubject,
   CurriculumTopic,
   TopicAiMessage,
+  TopicNoteImage,
   TopicProgress,
   TopicReviews,
   TopicStatus,
@@ -30,9 +32,15 @@ import {
 } from '../types';
 import { formatDuration, formatTurkishDate, getTodayISO } from '../utils/dateUtils';
 import { computeTopicTestStats } from '../utils/priorityEngine';
-import { PreparedQuestionImage, prepareQuestionImage } from '../utils/imageUtils';
+import {
+  buildImageDataUrl,
+  extractClipboardImageFiles,
+  PreparedQuestionImage,
+  prepareQuestionImage,
+} from '../utils/imageUtils';
 import { MarkdownView } from './MarkdownView';
 import { ConfirmModal } from './ConfirmModal';
+import { TopicNotePhotoGallery } from './TopicNotePhotoGallery';
 import { sendTopicChatMessage } from '../services/geminiService';
 
 interface TopicDetailDrawerProps {
@@ -40,6 +48,8 @@ interface TopicDetailDrawerProps {
   subject: CurriculumSubject | null;
   progress: TopicProgress | null;
   testRecords: TopicTestRecord[];
+  noteImages: TopicNoteImage[];
+  cloudRulesMissing?: boolean;
   settings: AppSettings;
   isTimerActiveHere: boolean;
   onClose: () => void;
@@ -49,6 +59,9 @@ interface TopicDetailDrawerProps {
   onUpdateReviewDate: (topicId: string, stage: keyof TopicReviews, date: string) => void;
   onToggleSubtopic: (topicId: string, subtopicId: string) => void;
   onUpdateNote: (topicId: string, note: string) => void;
+  onAddNoteImage: (item: TopicNoteImage) => void;
+  onUpdateNoteImage: (id: string, patch: Partial<TopicNoteImage>) => void;
+  onDeleteNoteImage: (id: string) => void;
   onAppendChatMessages: (topicId: string, messages: TopicAiMessage[]) => void;
   onClearChatHistory: (topicId: string) => void;
   onAddTestRecord: (entry: Omit<TopicTestRecord, 'id' | 'createdAt'>) => void;
@@ -68,6 +81,8 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
   subject,
   progress,
   testRecords,
+  noteImages,
+  cloudRulesMissing = false,
   settings,
   isTimerActiveHere,
   onClose,
@@ -77,6 +92,9 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
   onUpdateReviewDate,
   onToggleSubtopic,
   onUpdateNote,
+  onAddNoteImage,
+  onUpdateNoteImage,
+  onDeleteNoteImage,
   onAppendChatMessages,
   onClearChatHistory,
   onAddTestRecord,
@@ -87,7 +105,8 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
   const [drawerTab, setDrawerTab] = useState<'overview' | 'tests' | 'notes' | 'ai'>('overview');
   const [noteMode, setNoteMode] = useState<'edit' | 'preview'>('edit');
   const [chatInput, setChatInput] = useState('');
-  const [attachedImage, setAttachedImage] = useState<PreparedQuestionImage | null>(null);
+  const [attachedImages, setAttachedImages] = useState<PreparedQuestionImage[]>([]);
+  const [selectedNoteImageIds, setSelectedNoteImageIds] = useState<string[]>([]);
   const [sendingChat, setSendingChat] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -102,13 +121,22 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
   const [blank, setBlank] = useState<string>('2');
   const [testNote, setTestNote] = useState<string>('');
 
+  const attachedImagesRef = useRef<PreparedQuestionImage[]>([]);
+  attachedImagesRef.current = attachedImages;
+
   useEffect(() => {
     return () => {
-      if (attachedImage?.previewUrl) {
-        URL.revokeObjectURL(attachedImage.previewUrl);
+      for (const img of attachedImagesRef.current) {
+        URL.revokeObjectURL(img.previewUrl);
       }
     };
-  }, [attachedImage]);
+  }, []);
+
+  // Reset per-topic transient image selections when switching topic
+  useEffect(() => {
+    setSelectedNoteImageIds([]);
+    setLocalError(null);
+  }, [topic?.id]);
 
   useEffect(() => {
     if (drawerTab === 'ai') {
@@ -134,26 +162,54 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
     progress.status === 'mastered' ? 'completed_pending_review' : progress.status;
   const reviewedTonight = progress.endOfDayReviewedAt === today;
 
-  const handleAttachImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const topicImages = noteImages.filter((img) => img.topicId === topic.id);
+  const topicImageMap = new Map(topicImages.map((img) => [img.id, img]));
+  const activeSelectedGalleryImages = selectedNoteImageIds
+    .map((id) => topicImageMap.get(id))
+    .filter((img): img is TopicNoteImage => Boolean(img));
+
+  const handleAttachChatFiles = async (files: File[]) => {
+    if (files.length === 0) return;
     setLocalError(null);
-    try {
-      const prepared = await prepareQuestionImage(file);
-      setAttachedImage((prev) => {
-        if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
-        return prepared;
-      });
-    } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Görsel yüklenemedi.');
+    const remainingSlots = Math.max(0, 4 - (attachedImages.length + activeSelectedGalleryImages.length));
+    if (remainingSlots === 0) {
+      setLocalError('Tek mesajda en fazla 4 görsel gönderebilirsin.');
+      return;
     }
+
+    for (const file of files.slice(0, remainingSlots)) {
+      try {
+        const prepared = await prepareQuestionImage(file);
+        setAttachedImages((prev) => [...prev, prepared]);
+      } catch (err) {
+        setLocalError(err instanceof Error ? err.message : 'Görsel yüklenemedi.');
+      }
+    }
+  };
+
+  const handleAttachImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    await handleAttachChatFiles(files);
+  };
+
+  const handleToggleGalleryImage = (id: string) => {
+    setLocalError(null);
+    setSelectedNoteImageIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length + attachedImages.length >= 4) {
+        setLocalError('Tek mesajda en fazla 4 görsel seçebilirsin.');
+        return prev;
+      }
+      return [...prev, id];
+    });
   };
 
   const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = chatInput.trim();
-    if ((!trimmed && !attachedImage) || sendingChat) return;
+    const totalImages = activeSelectedGalleryImages.length + attachedImages.length;
+    if ((!trimmed && totalImages === 0) || sendingChat) return;
 
     setLocalError(null);
     setSendingChat(true);
@@ -163,6 +219,25 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
       .map((r) => `${r.date}: ${r.correct}D/${r.wrong}Y/${r.blank}B${r.note ? ` (${r.note})` : ''}`)
       .join(' | ');
 
+    const notePhotoDigest = topicImages
+      .filter((img) => img.extractedText?.trim())
+      .map(
+        (img, idx) =>
+          `[Fotoğraf #${idx + 1}: ${img.caption || 'Defter Notu'}]\n${img.extractedText.trim()}`
+      )
+      .join('\n\n---\n\n');
+
+    const combinedImages = [
+      ...activeSelectedGalleryImages.map((img) => ({
+        mimeType: img.mimeType,
+        data: img.dataBase64,
+      })),
+      ...attachedImages.map((img) => ({
+        mimeType: img.mimeType,
+        data: img.data,
+      })),
+    ].slice(0, 4);
+
     const res = await sendTopicChatMessage(
       {
         topicTitle: topic.title,
@@ -170,12 +245,11 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
         subtopics: topic.subtopics.map((s) => s.title),
         examLabel,
         userNote: progress.note,
+        notePhotoDigest,
         testSummary,
         history: chatHistory.map((m) => ({ role: m.role, text: m.text })),
         message: trimmed,
-        image: attachedImage
-          ? { mimeType: attachedImage.mimeType, data: attachedImage.data }
-          : null,
+        images: combinedImages,
       },
       settings.geminiModels.summary
     );
@@ -193,8 +267,16 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
     const userMsg: TopicAiMessage = {
       id: `u-${Date.now()}`,
       role: 'user',
-      text: trimmed || 'Yüklenen soru görselini analiz et.',
-      hasImage: Boolean(attachedImage),
+      text:
+        trimmed ||
+        (combinedImages.length > 1
+          ? `Seçilen ${combinedImages.length} not/soru görselini analiz et.`
+          : 'Eklenen görseli incele ve yorumla.'),
+      hasImage: combinedImages.length > 0,
+      attachedImageIds:
+        activeSelectedGalleryImages.length > 0
+          ? activeSelectedGalleryImages.map((x) => x.id)
+          : undefined,
       createdAt: now,
     };
     const aiMsg: TopicAiMessage = {
@@ -205,10 +287,11 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
     };
     onAppendChatMessages(topic.id, [userMsg, aiMsg]);
     setChatInput('');
-    if (attachedImage?.previewUrl) {
-      URL.revokeObjectURL(attachedImage.previewUrl);
+    for (const img of attachedImages) {
+      URL.revokeObjectURL(img.previewUrl);
     }
-    setAttachedImage(null);
+    setAttachedImages([]);
+    setSelectedNoteImageIds([]);
   };
 
   const handleAddTest = (e: React.FormEvent) => {
@@ -274,7 +357,10 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
           {[
             { id: 'overview', label: 'Konu & Tekrar' },
             { id: 'tests', label: `Testler (${topicTests.length})` },
-            { id: 'notes', label: `Notlarım${progress.note.trim() ? ' ·' : ''}` },
+            {
+              id: 'notes',
+              label: `Notlarım${topicImages.length > 0 ? ` (${topicImages.length} görsel)` : progress.note.trim() ? ' ·' : ''}`,
+            },
             { id: 'ai', label: `AI Asistan${chatHistory.length > 0 ? ` (${Math.ceil(chatHistory.length / 2)})` : ''}` },
           ].map((t) => (
             <button
@@ -600,24 +686,42 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
           )}
 
           {drawerTab === 'notes' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-4">
+              <TopicNotePhotoGallery
+                topicId={topic.id}
+                topicTitle={topic.title}
+                subjectName={subject?.name ?? ''}
+                images={topicImages}
+                model={settings.geminiModels.summary}
+                cloudRulesMissing={cloudRulesMissing}
+                onAddImage={onAddNoteImage}
+                onUpdateImage={onUpdateNoteImage}
+                onDeleteImage={onDeleteNoteImage}
+                onAppendToMarkdownNote={(snippet) => appendToNotes(snippet)}
+                onAskAiWithImage={(imageId) => {
+                  setSelectedNoteImageIds([imageId]);
+                  setDrawerTab('ai');
+                }}
+                onApiError={onApiError}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div>
-                  <h3 className="text-sm font-bold text-[#231f1b] dark:text-[#f4ede3]">
+                  <h3 className="text-sm font-bold text-[var(--ink)]">
                     Kişisel Ders Notum (Markdown)
                   </h3>
-                  <p className="text-xs text-[#6c6358] dark:text-[#a69b8d]">
-                    Otomatik kaydedilir ve bu konunun AI Asistanı notlarını otomatik okur.
+                  <p className="text-xs text-[var(--muted)]">
+                    Otomatik kaydedilir; Konu Asistanı ve Genel Koç AI hem yazılı notunu hem fotoğraf metinlerini okur.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setNoteMode('edit')}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
+                    className={`btn-tactile inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
                       noteMode === 'edit'
-                        ? 'bg-[#b84a27] text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]'
-                        : 'text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]'
+                        ? 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                        : 'text-[var(--muted)] hover:bg-[var(--hover)]'
                     }`}
                   >
                     <Edit3 className="h-3.5 w-3.5" /> Düzenle
@@ -625,10 +729,10 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setNoteMode('preview')}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
+                    className={`btn-tactile inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
                       noteMode === 'preview'
-                        ? 'bg-[#b84a27] text-[#fffdf8] dark:bg-[#e07a52] dark:text-[#151210]'
-                        : 'text-[#6c6358] hover:bg-[#ebe2d2] dark:text-[#a69b8d] dark:hover:bg-[#29231e]'
+                        ? 'bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+                        : 'text-[var(--muted)] hover:bg-[var(--hover)]'
                     }`}
                   >
                     <Eye className="h-3.5 w-3.5" /> Önizle
@@ -637,7 +741,7 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmClearNote(true)}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-[var(--danger)] hover:bg-[var(--danger-soft)]"
                       aria-label="Notu sil"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -648,18 +752,18 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
 
               {noteMode === 'edit' ? (
                 <textarea
-                  rows={14}
+                  rows={12}
                   value={progress.note}
                   onChange={(e) => onUpdateNote(topic.id, e.target.value)}
                   placeholder="Konuyla ilgili formülleri, kısa özetleri ve kendi ipuçlarını buraya yaz..."
-                  className="w-full rounded-xl border border-[#d7cab6] bg-[#f8f3e9] p-3.5 text-sm text-[#231f1b] placeholder:text-[#8b7f72] focus:border-[#b84a27] focus:outline-none dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3] dark:placeholder:text-[#7d7266] dark:focus:border-[#e07a52]"
+                  className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-3.5 text-sm text-[var(--ink)] placeholder:text-[var(--subtle)] focus:border-[var(--accent)] focus:outline-none"
                 />
               ) : (
-                <div className="min-h-[260px] rounded-xl border border-[#e4dac8] bg-[#f8f3e9] p-4 dark:border-[#302923] dark:bg-[#151210]">
+                <div className="min-h-[240px] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
                   {progress.note.trim() ? (
                     <MarkdownView content={progress.note} />
                   ) : (
-                    <p className="text-sm italic text-[#6c6358] dark:text-[#a69b8d]">Henüz kişisel not eklenmemiş.</p>
+                    <p className="text-sm italic text-[var(--muted)]">Henüz kişisel not eklenmemiş.</p>
                   )}
                 </div>
               )}
@@ -716,9 +820,23 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
                       {msg.role === 'user' ? (
                         <div>
                           {msg.hasImage && (
-                            <span className="mb-1 inline-block rounded bg-[#fffdf8]/15 px-1.5 py-0.5 text-[10px] font-medium">
-                              Soru görseli eklendi
-                            </span>
+                            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                              <span className="inline-block rounded bg-[#fffdf8]/15 px-1.5 py-0.5 text-[10px] font-medium">
+                                Görsel eklendi
+                              </span>
+                              {msg.attachedImageIds?.map((id) => {
+                                const refImg = topicImageMap.get(id);
+                                if (!refImg) return null;
+                                return (
+                                  <img
+                                    key={id}
+                                    src={buildImageDataUrl(refImg.mimeType, refImg.dataBase64)}
+                                    alt={refImg.caption}
+                                    className="h-8 w-8 rounded border border-white/20 object-cover"
+                                  />
+                                );
+                              })}
+                            </div>
                           )}
                           <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
                         </div>
@@ -763,43 +881,93 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
                 </div>
               )}
 
-              {/* Message + optional photo composer */}
+              {/* Message + optional gallery / uploaded photo composer */}
               <form
                 onSubmit={handleSendChat}
-                className="space-y-2 border-t border-[#e4dac8] pt-3 dark:border-[#302923]"
+                className="space-y-2.5 border-t border-[var(--line)] pt-3"
               >
                 <input
                   ref={imageInputRef}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
+                  multiple
                   onChange={handleAttachImage}
                   className="hidden"
-                  aria-label="Soru fotoğrafı ekle"
+                  aria-label="Soru veya not fotoğrafı ekle"
                 />
 
-                {attachedImage && (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e4dac8] bg-[#f8f3e9] px-3 py-2 text-xs dark:border-[#302923] dark:bg-[#181411]">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <img
-                        src={attachedImage.previewUrl}
-                        alt="Ekli görsel"
-                        className="h-9 w-9 rounded object-cover"
-                      />
-                      <span className="truncate text-[#5a5147] dark:text-[#b5a99a]">
-                        {attachedImage.fileName}
-                      </span>
+                {topicImages.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-[var(--muted)]">
+                      <span>Konu Defter Fotoğrafları (seçtiklerine AI doğrudan bakar):</span>
+                      {selectedNoteImageIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedNoteImageIds([])}
+                          className="text-[10px] font-medium text-[var(--accent)] hover:underline"
+                        >
+                          Seçimi temizle ({selectedNoteImageIds.length})
+                        </button>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        URL.revokeObjectURL(attachedImage.previewUrl);
-                        setAttachedImage(null);
-                      }}
-                      aria-label="Ekli görseli kaldır"
-                      className="rounded p-1 text-[#8b7f72] hover:text-rose-600 dark:text-[#7d7266] dark:hover:text-rose-400"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
+                      {topicImages.map((img) => {
+                        const selected = selectedNoteImageIds.includes(img.id);
+                        return (
+                          <button
+                            key={img.id}
+                            type="button"
+                            onClick={() => handleToggleGalleryImage(img.id)}
+                            className={`relative flex shrink-0 items-center gap-1.5 rounded-lg border p-1 pr-2 text-left text-[11px] transition ${
+                              selected
+                                ? 'border-[var(--sage)] bg-[var(--sage-soft)] text-[var(--sage-ink)]'
+                                : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
+                            }`}
+                          >
+                            <img
+                              src={buildImageDataUrl(img.mimeType, img.dataBase64)}
+                              alt={img.caption}
+                              className="h-7 w-7 rounded object-cover"
+                            />
+                            <span className="max-w-[96px] truncate font-medium">
+                              {img.caption || 'Defter Notu'}
+                            </span>
+                            {selected && <Check className="h-3 w-3 shrink-0 text-[var(--sage)]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {attachedImages.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {attachedImages.map((img, idx) => (
+                      <div
+                        key={`${img.fileName}-${idx}`}
+                        className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs"
+                      >
+                        <img
+                          src={img.previewUrl}
+                          alt="Ekli görsel"
+                          className="h-8 w-8 rounded object-cover"
+                        />
+                        <span className="max-w-[120px] truncate text-[var(--ink)]">
+                          {img.fileName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            URL.revokeObjectURL(img.previewUrl);
+                            setAttachedImages((prev) => prev.filter((_, i) => i !== idx));
+                          }}
+                          aria-label="Ekli görseli kaldır"
+                          className="rounded p-0.5 text-[var(--muted)] hover:text-[var(--danger)]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
 
@@ -807,9 +975,9 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => imageInputRef.current?.click()}
-                    title="Soru fotoğrafı ekle"
-                    aria-label="Soru fotoğrafı ekle"
-                    className="rounded-xl border border-[#d7cab6] bg-[#f8f3e9] p-2.5 text-[#5a5147] transition hover:border-[#b84a27] hover:text-[#b84a27] dark:border-[#3e352d] dark:bg-[#181411] dark:text-[#b5a99a] dark:hover:border-[#e07a52] dark:hover:text-[#e07a52]"
+                    title="Yeni soru veya not fotoğrafı ekle"
+                    aria-label="Yeni soru veya not fotoğrafı ekle"
+                    className="rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-2.5 text-[var(--muted)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
                   >
                     <ImagePlus className="h-4 w-4" />
                   </button>
@@ -818,21 +986,33 @@ export const TopicDetailDrawer: React.FC<TopicDetailDrawerProps> = ({
                     rows={2}
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
+                    onPaste={(e) => {
+                      const files = extractClipboardImageFiles(e.clipboardData);
+                      if (files.length > 0) {
+                        e.preventDefault();
+                        void handleAttachChatFiles(files);
+                      }
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
                         handleSendChat(e);
                       }
                     }}
-                    placeholder="Mesajını yaz, kendi notunu paylaş veya soru sor..."
-                    className="min-w-0 flex-1 resize-none rounded-xl border border-[#d7cab6] bg-[#f8f3e9] px-3 py-2 text-xs text-[#231f1b] placeholder:text-[#8b7f72] focus:border-[#b84a27] focus:outline-none dark:border-[#3e352d] dark:bg-[#151210] dark:text-[#f4ede3] dark:placeholder:text-[#7d7266] dark:focus:border-[#e07a52]"
+                    placeholder="Mesaj yaz, fotoğraf seç veya Ctrl+V ile ekran görüntüsü yapıştır..."
+                    className="min-w-0 flex-1 resize-none rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:border-[var(--accent)] focus:outline-none"
                   />
 
                   <button
                     type="submit"
-                    disabled={sendingChat || (!chatInput.trim() && !attachedImage)}
+                    disabled={
+                      sendingChat ||
+                      (!chatInput.trim() &&
+                        attachedImages.length === 0 &&
+                        activeSelectedGalleryImages.length === 0)
+                    }
                     aria-label="Gönder"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#b84a27] px-3.5 py-2.5 text-xs font-semibold text-[#fffdf8] transition hover:bg-[#9d3c1e] disabled:opacity-40 dark:bg-[#e07a52] dark:text-[#151210] dark:hover:bg-[#eb8d68] whitespace-nowrap shrink-0"
+                    className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold disabled:opacity-40 whitespace-nowrap shrink-0"
                   >
                     <Send className="h-3.5 w-3.5" />
                     Gönder

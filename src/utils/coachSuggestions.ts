@@ -1,7 +1,9 @@
 import {
   ActivityEvent,
   CurriculumData,
+  PdfWorkspaceSnapshot,
   StudyLogEntry,
+  TopicNoteImage,
   TopicProgress,
   TopicTestRecord,
   WeeklyPlanItem,
@@ -106,6 +108,8 @@ export interface ContextualSuggestionInput {
   testRecords: TopicTestRecord[];
   weeklyPlans: WeeklyPlanItem[];
   recentActivities?: ActivityEvent[];
+  noteImages?: TopicNoteImage[];
+  pdfWorkspace?: PdfWorkspaceSnapshot | null;
   oabtEnabled: boolean;
   todayISO?: string;
 }
@@ -128,8 +132,9 @@ export function buildContextualCoachSuggestions(
   );
   const topicById = new Map(visibleTopics.map((t) => [t.id, t]));
 
+  const topicsWithImages = new Set((input.noteImages ?? []).map((img) => img.topicId));
   const notedTopics = visibleTopics
-    .filter((t) => Boolean(input.progressMap[t.id]?.note?.trim()))
+    .filter((t) => Boolean(input.progressMap[t.id]?.note?.trim()) || topicsWithImages.has(t.id))
     .sort((a, b) =>
       (input.progressMap[b.id]?.updatedAt ?? '').localeCompare(
         input.progressMap[a.id]?.updatedAt ?? ''
@@ -138,7 +143,7 @@ export function buildContextualCoachSuggestions(
 
   const unnotedStudied = visibleTopics.filter((t) => {
     const p = input.progressMap[t.id];
-    if (!p || p.note?.trim()) return false;
+    if (!p || p.note?.trim() || topicsWithImages.has(t.id)) return false;
     return (
       p.totalStudySeconds > 0 ||
       p.status === 'in_progress' ||
@@ -157,9 +162,13 @@ export function buildContextualCoachSuggestions(
 
   const suggestions: string[] = [];
 
-  if (notedTopics.length > 0) {
+  if ((input.pdfWorkspace?.unlearnedWrongCount ?? 0) > 0) {
     suggestions.push(
-      `${notedTopics[0].title} dahil tüm notlarıma göre bana net bir çalışma planı çıkar`
+      `PDF Yanlış Defterimdeki ${input.pdfWorkspace?.unlearnedWrongCount} öğrenilmemiş soruyu ve hatalarımı inceleyip tekrar brifingi ver`
+    );
+  } else if (notedTopics.length > 0) {
+    suggestions.push(
+      `${notedTopics[0].title} dahil tüm notlarıma ve defter fotoğraflarıma göre bana net bir çalışma planı çıkar`
     );
   } else {
     suggestions.push('Mevcut durumuma göre bugün ilk hangi konudan ve nasıl başlamalıyım?');

@@ -5,7 +5,9 @@ import {
   ActiveTimerState,
   AppSettings,
   CurriculumData,
+  PdfWorkspaceSnapshot,
   StudyLogEntry,
+  TopicNoteImage,
   TopicProgress,
   TopicTestRecord,
   WeeklyDayConfig,
@@ -256,4 +258,79 @@ test('buildFullCockpitContext enforces maxChars cap safely', () => {
 
   assert.equal(result.stats.truncated, true);
   assert.ok(result.contextText.length <= 360);
+});
+
+test('buildFullCockpitContext serializes topic note photo transcripts and PDF Çalışma Defteri telemetry', () => {
+  const noteImages: TopicNoteImage[] = [
+    {
+      id: 'img-1',
+      topicId: 'top-problemler',
+      mimeType: 'image/webp',
+      dataBase64: 'AAA',
+      width: 1000,
+      height: 800,
+      caption: 'Kâr-Zarar Formül Tablosu',
+      extractedText: 'Maliyet * (1 + k/100) = Satış Fiyatı. İndirim her zaman etiket fiyatından uygulanır.',
+      extractionStatus: 'ready',
+      createdAt: '2026-12-04T12:00:00Z',
+      updatedAt: '2026-12-04T12:01:00Z',
+    },
+  ];
+
+  const pdfWorkspace: PdfWorkspaceSnapshot = {
+    activePdfCount: 2,
+    totalAttempts: 3,
+    totalPdfSeconds: 5400,
+    totalSolvedQuestions: 60,
+    unlearnedWrongCount: 4,
+    recentAttempts: [
+      {
+        testTitle: 'ALES Sayısal Deneme 1',
+        subject: 'Sayısal Yetenek',
+        correct: 16,
+        wrong: 3,
+        blank: 1,
+        net: 15.25,
+        completedAt: Date.now(),
+      },
+    ],
+    unlearnedWrongs: [
+      {
+        subject: 'Tarih',
+        questionNumber: 12,
+        page: 7,
+        correctAnswer: 'C',
+        userAnswer: 'A',
+        note: 'Karahanlılar ile Gaznelileri karıştırdım',
+      },
+    ],
+    pinnedNotes: [
+      {
+        pdfTitle: 'Coğrafya Kamp Föyü',
+        subject: 'Türkiye Coğrafyası',
+        page: 3,
+        text: 'Fön rüzgarı Rize ve Artvin kıyılarını ısıtır',
+      },
+    ],
+  };
+
+  const result = buildFullCockpitContext({
+    curriculum: mockCurriculum,
+    progressMap: {},
+    logs: [],
+    testRecords: [],
+    weeklyPlans: [],
+    noteImages,
+    pdfWorkspace,
+    settings: mockSettings,
+    todayISO: '2026-12-04',
+  });
+
+  assert.equal(result.stats.noteImagesCount, 1);
+  assert.equal(result.stats.pdfUnlearnedWrongCount, 4);
+  assert.match(result.contextText, /Kâr-Zarar Formül Tablosu/);
+  assert.match(result.contextText, /İndirim her zaman etiket fiyatından uygulanır/);
+  assert.match(result.contextText, /ALES Sayısal Deneme 1: 16D 3Y 1B \(Net 15\.25\)/);
+  assert.match(result.contextText, /Karahanlılar ile Gaznelileri karıştırdım/);
+  assert.match(result.contextText, /Fön rüzgarı Rize ve Artvin kıyılarını ısıtır/);
 });

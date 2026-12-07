@@ -8,8 +8,9 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react';
-import { NavTab } from './types';
+import { NavTab, PdfWorkspaceSnapshot } from './types';
 import { useAppStore } from './hooks/useAppStore';
+import { loadLocalPdfWorkspaceSnapshot } from './services/pdfSnapshotService';
 import { Sidebar } from './components/Sidebar';
 import { TopUtilityBar } from './components/TopUtilityBar';
 import { FloatingFocusDock } from './components/FloatingFocusDock';
@@ -52,6 +53,7 @@ export function App() {
   const [aiCoachOpen, setAiCoachOpen] = useState(false);
   const [focusStudioOpen, setFocusStudioOpen] = useState(false);
   const [pdfFullscreen, setPdfFullscreen] = useState(false);
+  const [pdfWorkspaceSnapshot, setPdfWorkspaceSnapshot] = useState<PdfWorkspaceSnapshot | null>(null);
   const [pdfLiveSummary, setPdfLiveSummary] = useState<SyncedPdfBridgeData | null>(() => {
     try {
       const raw = localStorage.getItem(PDF_BRIDGE_STORAGE_KEY);
@@ -134,6 +136,14 @@ export function App() {
       }));
   }, [store.curriculum.topics, store.userState.weeklyPlans, todayISO]);
 
+  const noteImageCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const img of store.noteImages) {
+      counts[img.topicId] = (counts[img.topicId] ?? 0) + 1;
+    }
+    return counts;
+  }, [store.noteImages]);
+
   const alesDays = daysUntil(store.userState.settings.alesDate);
   const agsDays = daysUntil(store.userState.settings.agsDate);
 
@@ -174,6 +184,9 @@ export function App() {
       } catch {
         // ignore storage quota errors
       }
+      void loadLocalPdfWorkspaceSnapshot().then((snap) => {
+        if (snap) setPdfWorkspaceSnapshot(snap);
+      });
 
       if (activeAttempts.length === 0) return;
 
@@ -273,12 +286,14 @@ export function App() {
     let cancelled = false;
     void (async () => {
       try {
-        const [rawPdfs, allTests, allAttempts] = await Promise.all([
+        const [rawPdfs, allTests, allAttempts, fullSnap] = await Promise.all([
           pdfDb.pdfs.toArray(),
           pdfDb.tests.toArray(),
           pdfDb.attempts.toArray(),
+          loadLocalPdfWorkspaceSnapshot(),
         ]);
         if (!cancelled) {
+          if (fullSnap) setPdfWorkspaceSnapshot(fullSnap);
           handlePdfDataSync({
             pdfs: rawPdfs,
             tests: allTests,
@@ -292,7 +307,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [handlePdfDataSync]);
+  }, [handlePdfDataSync, activeTab, aiCoachOpen]);
 
   const isFullscreenPdfReader = activeTab === 'pdf' && pdfFullscreen;
 
@@ -407,6 +422,8 @@ export function App() {
               onAddPlanBatch={store.addWeeklyPlanBatch}
               weeklyDayConfigs={store.userState.weeklyDayConfigs}
               recentActivities={store.recentActivities}
+              noteImages={store.noteImages}
+              pdfWorkspace={pdfWorkspaceSnapshot}
               timer={store.userState.timer}
               elapsedTimerSeconds={store.getElapsedTimerSeconds()}
               settings={store.userState.settings}
@@ -419,6 +436,7 @@ export function App() {
               curriculum={store.curriculum}
               progressMap={store.userState.progress}
               testRecords={store.userState.testRecords}
+              noteImageCounts={noteImageCounts}
               settings={store.userState.settings}
               onSelectTopic={(t) => setSelectedTopicId(t.id)}
               onCycleTopicStatus={store.cycleTopicStatus}
@@ -443,6 +461,8 @@ export function App() {
               weeklyPlans={store.userState.weeklyPlans}
               weeklyDayConfigs={store.userState.weeklyDayConfigs}
               recentActivities={store.recentActivities}
+              noteImages={store.noteImages}
+              pdfWorkspace={pdfWorkspaceSnapshot}
               timer={store.userState.timer}
               elapsedTimerSeconds={store.getElapsedTimerSeconds()}
               settings={store.userState.settings}
@@ -550,6 +570,8 @@ export function App() {
         subject={selectedSubject}
         progress={selectedProgress}
         testRecords={store.userState.testRecords}
+        noteImages={store.noteImages}
+        cloudRulesMissing={store.noteImagesCloudBlocked}
         settings={store.userState.settings}
         isTimerActiveHere={store.userState.timer.topicId === selectedTopic?.id}
         onClose={() => setSelectedTopicId(null)}
@@ -559,6 +581,9 @@ export function App() {
         onUpdateReviewDate={store.updateReviewDueDate}
         onToggleSubtopic={store.toggleSubtopic}
         onUpdateNote={store.updateTopicNote}
+        onAddNoteImage={store.addTopicNoteImage}
+        onUpdateNoteImage={store.updateTopicNoteImage}
+        onDeleteNoteImage={store.deleteTopicNoteImage}
         onAppendChatMessages={store.appendTopicChatMessages}
         onClearChatHistory={store.clearTopicChatHistory}
         onAddTestRecord={store.addTopicTestRecord}
@@ -578,6 +603,8 @@ export function App() {
         onAddPlanBatch={store.addWeeklyPlanBatch}
         weeklyDayConfigs={store.userState.weeklyDayConfigs}
         recentActivities={store.recentActivities}
+        noteImages={store.noteImages}
+        pdfWorkspace={pdfWorkspaceSnapshot}
         timer={store.userState.timer}
         elapsedTimerSeconds={store.getElapsedTimerSeconds()}
         settings={store.userState.settings}

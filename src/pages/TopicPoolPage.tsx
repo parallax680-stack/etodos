@@ -11,6 +11,7 @@ import {
   Check,
   Circle,
   CircleDot,
+  Camera,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -30,6 +31,7 @@ interface TopicPoolPageProps {
   curriculum: CurriculumData;
   progressMap: Record<string, TopicProgress>;
   testRecords: TopicTestRecord[];
+  noteImageCounts?: Record<string, number>;
   settings: AppSettings;
   onSelectTopic: (topic: CurriculumTopic) => void;
   onCycleTopicStatus: (topicId: string) => void;
@@ -48,6 +50,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
   curriculum,
   progressMap,
   testRecords,
+  noteImageCounts = {},
   settings,
   onSelectTopic,
   onCycleTopicStatus,
@@ -448,6 +451,7 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                     const status: TopicStatus = prog?.status ?? 'not_started';
                     const studySec = prog?.totalStudySeconds ?? 0;
                     const doneSubCount = prog?.completedSubtopics?.length ?? 0;
+                    const imgCount = noteImageCounts[topic.id] ?? 0;
                     const testStats = computeTopicTestStats(topic.id, testRecords);
 
                     return (
@@ -524,6 +528,15 @@ export const TopicPoolPage: React.FC<TopicPoolPageProps> = ({
                                         }`}
                                       >
                                         Test %{testStats.latestAccuracy}
+                                      </span>
+                                    </>
+                                  )}
+                                  {imgCount > 0 && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)]">
+                                        <Camera className="h-3 w-3" aria-hidden="true" />
+                                        {imgCount}
                                       </span>
                                     </>
                                   )}

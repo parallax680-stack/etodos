@@ -5,11 +5,14 @@ import {
   Bot,
   CalendarCheck2,
   CalendarDays,
+  Check,
   ChevronUp,
   ClipboardCheck,
   CornerDownRight,
   Database,
   Eye,
+  FolderOpen,
+  ImagePlus,
   Plus,
   Send,
   Sparkles,
@@ -24,7 +27,9 @@ import {
   AppSettings,
   CurriculumData,
   CurriculumTopic,
+  PdfWorkspaceSnapshot,
   StudyLogEntry,
+  TopicNoteImage,
   TopicProgress,
   TopicTestRecord,
   WeeklyDayConfig,
@@ -50,6 +55,12 @@ import {
   buildContextualCoachSuggestions,
   parseCoachReplyWithSuggestions,
 } from '../utils/coachSuggestions';
+import {
+  buildImageDataUrl,
+  extractClipboardImageFiles,
+  PreparedQuestionImage,
+  prepareQuestionImage,
+} from '../utils/imageUtils';
 import { MarkdownView } from './MarkdownView';
 
 export interface AiCoachSharedProps {
@@ -60,6 +71,8 @@ export interface AiCoachSharedProps {
   weeklyPlans: WeeklyPlanItem[];
   weeklyDayConfigs: Record<string, WeeklyDayConfig>;
   recentActivities: ActivityEvent[];
+  noteImages?: TopicNoteImage[];
+  pdfWorkspace?: PdfWorkspaceSnapshot | null;
   timer: ActiveTimerState;
   elapsedTimerSeconds: number;
   settings: AppSettings;
@@ -74,6 +87,8 @@ interface AiCoachSurfaceProps extends AiCoachSharedProps {
 
 interface ChatMsg extends CoachHistoryMessage {
   id: string;
+  imageCount?: number;
+  attachedNoteIds?: string[];
   suggestions?: string[];
   pendingPlanBatch?: Array<Omit<WeeklyPlanItem, 'id' | 'createdAt'>>;
   pendingPlanLabels?: string[];
@@ -260,6 +275,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
   weeklyPlans,
   weeklyDayConfigs,
   recentActivities,
+  noteImages = [],
+  pdfWorkspace = null,
   timer,
   elapsedTimerSeconds,
   settings,
@@ -278,7 +295,22 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showContextPreview, setShowContextPreview] = useState(false);
+  const [showImagePicker, setShowImagePicker] = useState(false);
+  const [selectedNoteImageIds, setSelectedNoteImageIds] = useState<string[]>([]);
+  const [uploadedImages, setUploadedImages] = useState<PreparedQuestionImage[]>([]);
+
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadedImagesRef = useRef<PreparedQuestionImage[]>([]);
+  uploadedImagesRef.current = uploadedImages;
+
+  useEffect(() => {
+    return () => {
+      for (const img of uploadedImagesRef.current) {
+        URL.revokeObjectURL(img.previewUrl);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -304,6 +336,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         weeklyPlans,
         weeklyDayConfigs,
         recentActivities,
+        noteImages,
+        pdfWorkspace,
         timer,
         elapsedTimerSeconds,
         settings,
@@ -317,6 +351,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       weeklyPlans,
       weeklyDayConfigs,
       recentActivities,
+      noteImages,
+      pdfWorkspace,
       timer,
       elapsedTimerSeconds,
       settings,
@@ -333,6 +369,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         testRecords,
         weeklyPlans,
         recentActivities,
+        noteImages,
+        pdfWorkspace,
         oabtEnabled: settings.oabtEnabled,
         todayISO,
       }),
@@ -343,6 +381,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       testRecords,
       weeklyPlans,
       recentActivities,
+      noteImages,
+      pdfWorkspace,
       settings.oabtEnabled,
       todayISO,
     ]
@@ -400,13 +440,71 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       ? contextualStarters.slice(0, 3)
       : [];
 
+  const noteImageMap = useMemo(
+    () => new Map(noteImages.map((img) => [img.id, img])),
+    [noteImages]
+  );
+  const selectedGalleryImages = selectedNoteImageIds
+    .map((id) => noteImageMap.get(id))
+    .filter((img): img is TopicNoteImage => Boolean(img));
+
+  const handleAttachCoachFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    setError(null);
+    const remainingSlots = Math.max(0, 4 - (uploadedImages.length + selectedGalleryImages.length));
+    if (remainingSlots === 0) {
+      setError('Tek seferde en fazla 4 görsel iliştirebilirsin.');
+      return;
+    }
+    for (const file of files.slice(0, remainingSlots)) {
+      try {
+        const prepared = await prepareQuestionImage(file);
+        setUploadedImages((prev) => [...prev, prepared]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Görsel yüklenemedi.');
+      }
+    }
+  };
+
+  const handleToggleGalleryImage = (id: string) => {
+    setError(null);
+    setSelectedNoteImageIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length + uploadedImages.length >= 4) {
+        setError('Tek seferde en fazla 4 görsel seçebilirsin.');
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+
   const handleSend = async (questionText?: string) => {
     const q = (questionText ?? input).trim();
-    if (!q || loading) return;
+    const combinedImages = [
+      ...selectedGalleryImages.map((img) => ({ mimeType: img.mimeType, data: img.dataBase64 })),
+      ...uploadedImages.map((img) => ({ mimeType: img.mimeType, data: img.data })),
+    ].slice(0, 4);
+
+    if ((!q && combinedImages.length === 0) || loading) return;
+
+    const finalQuestion =
+      q ||
+      (combinedImages.length > 1
+        ? `İliştirdiğim ${combinedImages.length} görseli incele, çalışma verilerimle karşılaştırıp bana yol göster.`
+        : 'İliştirdiğim görseli incele ve çalışma verilerimle bağdaştırarak değerlendir.');
 
     setError(null);
     const prevHistory = messages.map(({ role, text }) => ({ role, text }));
-    const userMsg: ChatMsg = { id: `u-${Date.now()}`, role: 'user', text: q };
+    const userMsg: ChatMsg = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: finalQuestion,
+      imageCount: combinedImages.length > 0 ? combinedImages.length : undefined,
+      attachedNoteIds:
+        selectedGalleryImages.length > 0
+          ? selectedGalleryImages.map((x) => x.id)
+          : undefined,
+    };
     setMessages((prev) => [...prev, userMsg]);
     if (!questionText) setInput('');
     setLoading(true);
@@ -420,6 +518,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       weeklyPlans,
       weeklyDayConfigs,
       recentActivities,
+      noteImages,
+      pdfWorkspace,
       timer,
       elapsedTimerSeconds,
       settings,
@@ -428,7 +528,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
 
     const res = await askStudyCoach(
       {
-        question: q,
+        question: finalQuestion,
+        images: combinedImages,
         history: prevHistory,
         alesDaysLeft: daysUntil(settings.alesDate),
         agsDaysLeft: daysUntil(settings.agsDate),
@@ -456,6 +557,12 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
     }
 
     onApiError(null);
+    for (const img of uploadedImages) {
+      URL.revokeObjectURL(img.previewUrl);
+    }
+    setUploadedImages([]);
+    setSelectedNoteImageIds([]);
+    setShowImagePicker(false);
     const calendarParsed = extractCalendarActions(res.data, visibleTopics, freshTodayISO);
     const hasPendingPlan = calendarParsed.batch.length > 0;
 
@@ -512,26 +619,158 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     {
-      prompt: contextualStarters[0] ?? 'Bugün ilk hangi konuya çalışmalıyım?',
-      label: 'Bugün İlk Adım Önerisi',
+      prompt:
+        'Tüm çalışma alanlarımı (konu notlarım, defter fotoğraflarım, test sonuçlarım, PDF Çalışma Defteri ve Yanlış Defterim, odak sürelerim ve planım) inceleyip bana bugünün Koç Brifingi + tespit ettiğin hatalar/kör noktalar raporunu çıkar.',
+      label: 'Koç Brifingi & Hata Analizi',
       icon: Target,
     },
     {
       prompt: contextualStarters[1] ?? 'Bu hafta için öncelikli çalışma planı yap ve takvime ekle.',
-      label: 'Haftalık Plan Kur',
+      label: 'Haftalık Plan Kur & Ekle',
       icon: CalendarDays,
     },
     {
-      prompt: contextualStarters[2] ?? 'Test sonuçlarıma göre en zayıf konularımı analiz et.',
-      label: 'Zayıf Konu Analizi',
+      prompt: contextualStarters[0] ?? 'Test sonuçlarıma ve yanlış defterime göre en zayıf konularımı analiz et.',
+      label: 'Zayıf Konu & Yanlışlar',
       icon: TrendingUp,
     },
     {
-      prompt: 'ALES/1 ve MEB-AGS için kalan süreyi ve tempomu değerlendir.',
-      label: 'Sınav Tempo Raporu',
+      prompt: 'ALES/1 ve MEB-AGS için kalan süreyi, not eksiklerimi ve tempomu değerlendir.',
+      label: 'Tempo & Not Eksikleri',
       icon: ClipboardCheck,
     },
   ];
+
+  const topicTitleMap = useMemo(
+    () => new Map(curriculum.topics.map((t) => [t.id, t.title])),
+    [curriculum.topics]
+  );
+
+  // Shared attachment strip + gallery picker rendered in both page & drawer composers
+  const renderAttachmentBar = (
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        onChange={(e) => {
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
+          void handleAttachCoachFiles(files);
+        }}
+        className="hidden"
+        aria-label="Görsel yükle"
+      />
+
+      {(selectedGalleryImages.length > 0 || uploadedImages.length > 0) && (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {selectedGalleryImages.map((img) => (
+            <div
+              key={img.id}
+              className="flex items-center gap-1.5 rounded-lg border border-[var(--sage)]/40 bg-[var(--sage-soft)] px-2 py-1 text-[11px]"
+            >
+              <img
+                src={buildImageDataUrl(img.mimeType, img.dataBase64)}
+                alt={img.caption}
+                className="h-6 w-6 rounded object-cover"
+              />
+              <span className="max-w-[110px] truncate font-medium text-[var(--sage-ink)]">
+                {img.caption || topicTitleMap.get(img.topicId) || 'Defter Notu'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedNoteImageIds((prev) => prev.filter((id) => id !== img.id))}
+                aria-label="Seçili fotoğrafı kaldır"
+                className="rounded p-0.5 text-[var(--muted)] hover:text-[var(--danger)]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+          {uploadedImages.map((img, idx) => (
+            <div
+              key={`${img.fileName}-${idx}`}
+              className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
+            >
+              <img
+                src={img.previewUrl}
+                alt={img.fileName}
+                className="h-6 w-6 rounded object-cover"
+              />
+              <span className="max-w-[110px] truncate text-[var(--ink)]">{img.fileName}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(img.previewUrl);
+                  setUploadedImages((prev) => prev.filter((_, i) => i !== idx));
+                }}
+                aria-label="Yüklenen görseli kaldır"
+                className="rounded p-0.5 text-[var(--muted)] hover:text-[var(--danger)]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showImagePicker && (
+        <div className="mb-2.5 max-h-52 overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-[var(--ink)]">
+              Konulara Kaydedilen Defter Fotoğrafları ({noteImages.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowImagePicker(false)}
+              className="text-[11px] text-[var(--muted)] hover:text-[var(--ink)]"
+            >
+              Kapat
+            </button>
+          </div>
+          {noteImages.length === 0 ? (
+            <p className="py-3 text-center text-[11px] text-[var(--muted)]">
+              Henüz konuların içine fotoğraf eklenmemiş. Konu Kartı → Notlarım üzerinden ekleyebilir veya soldan doğrudan görsel yükleyebilirsin.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {noteImages.map((img) => {
+                const selected = selectedNoteImageIds.includes(img.id);
+                return (
+                  <button
+                    key={img.id}
+                    type="button"
+                    onClick={() => handleToggleGalleryImage(img.id)}
+                    className={`flex items-center gap-2 rounded-lg border p-1.5 text-left transition ${
+                      selected
+                        ? 'border-[var(--sage)] bg-[var(--sage-soft)]'
+                        : 'border-[var(--line)] bg-[var(--card)] hover:border-[var(--line-strong)]'
+                    }`}
+                  >
+                    <img
+                      src={buildImageDataUrl(img.mimeType, img.dataBase64)}
+                      alt={img.caption}
+                      className="h-9 w-9 shrink-0 rounded object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[10.5px] font-semibold text-[var(--ink)]">
+                        {img.caption || 'Defter Notu'}
+                      </div>
+                      <div className="truncate text-[9.5px] text-[var(--muted)]">
+                        {topicTitleMap.get(img.topicId) ?? 'Konu'}
+                      </div>
+                    </div>
+                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--sage)]" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   // Shared context bar + messages renderer
   const renderContextInspector = (
@@ -545,8 +784,18 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
           >
             <strong>{fullContext.stats.visibleTopicsCount}</strong> konu ·{' '}
             <strong>{fullContext.stats.notedTopicsCount}</strong> not ·{' '}
+            {fullContext.stats.noteImagesCount > 0 && (
+              <>
+                <strong>{fullContext.stats.noteImagesCount}</strong> görsel ·{' '}
+              </>
+            )}
             <strong>{fullContext.stats.testRecordsCount}</strong> test ·{' '}
             <strong>{fullContext.stats.logsCount}</strong> oturum
+            {fullContext.stats.pdfUnlearnedWrongCount > 0 && (
+              <>
+                {' '}· <strong>{fullContext.stats.pdfUnlearnedWrongCount}</strong> PDF yanlış
+              </>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -602,7 +851,28 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
           }`}
         >
           {m.role === 'user' ? (
-            <p className="font-medium leading-relaxed">{m.text}</p>
+            <div className="space-y-1.5">
+              {m.imageCount && m.imageCount > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-block rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-medium">
+                    {m.imageCount} görsel eklendi
+                  </span>
+                  {m.attachedNoteIds?.map((id) => {
+                    const refImg = noteImageMap.get(id);
+                    if (!refImg) return null;
+                    return (
+                      <img
+                        key={id}
+                        src={buildImageDataUrl(refImg.mimeType, refImg.dataBase64)}
+                        alt={refImg.caption}
+                        className="h-7 w-7 rounded border border-white/20 object-cover"
+                      />
+                    );
+                  })}
+                </div>
+              )}
+              <p className="font-medium leading-relaxed">{m.text}</p>
+            </div>
           ) : (
             <div className="space-y-2.5">
               <MarkdownView content={m.text} />
@@ -706,7 +976,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
               {/* Elera 2x2 Starter Pills with Soft-Tinted Square Icons */}
               <div
                 data-testid="coach-starter-suggestions"
-                className="mt-8 grid w-full max-w-lg gap-3 sm:grid-cols-2"
+                className="mt-8 grid w-full max-w-xl gap-3 sm:grid-cols-2"
               >
                 {pageStarterCards.map((card) => {
                   const Icon = card.icon;
@@ -721,7 +991,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--lime-soft)] text-[var(--sage)]">
                         <Icon className="h-4 w-4" aria-hidden="true" />
                       </span>
-                      <span className="min-w-0 truncate text-xs font-semibold text-[var(--ink)]">
+                      <span className="min-w-0 text-xs font-semibold leading-snug text-[var(--ink)]">
                         {card.label}
                       </span>
                     </button>
@@ -764,27 +1034,63 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
           )}
 
           <div className="coach-card relative z-10 p-3 shadow-sm">
+            {renderAttachmentBar}
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onPaste={(e) => {
+                const files = extractClipboardImageFiles(e.clipboardData);
+                if (files.length > 0) {
+                  e.preventDefault();
+                  void handleAttachCoachFiles(files);
+                }
+              }}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder="Koçum AI'a sor (örn: 'Cumartesi için plan yap ve takvime ekle')..."
+              placeholder="Koçum AI'a sor, brifing iste veya görsel yapıştır (Ctrl+V)..."
               className="w-full bg-transparent px-1.5 py-1.5 text-sm text-[var(--ink)] placeholder-[var(--subtle)] outline-none"
             />
             <div className="mt-2.5 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setShowContextPreview((v) => !v)}
-                className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Canlı Bağlam</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowContextPreview((v) => !v)}
+                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Canlı Bağlam</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                  title="Cihazdan fotoğraf/ekran görüntüsü yükle"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Görsel</span>
+                </button>
+                {noteImages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowImagePicker((v) => !v)}
+                    className={`btn-tactile inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium ${
+                      showImagePicker || selectedNoteImageIds.length > 0
+                        ? 'bg-[var(--sage-soft)] text-[var(--sage-ink)]'
+                        : 'bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Defterimden ({noteImages.length})</span>
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => handleSend()}
-                disabled={loading || !input.trim()}
+                disabled={
+                  loading ||
+                  (!input.trim() && uploadedImages.length === 0 && selectedNoteImageIds.length === 0)
+                }
                 aria-label="Gönder"
                 className="btn-tactile flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 dark:bg-[var(--lime)] dark:text-[var(--lime-ink)]"
               >
@@ -908,19 +1214,54 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         )}
 
         <div className="border-t border-[var(--line)] p-4">
+          {renderAttachmentBar}
           <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="Görsel ekle"
+              aria-label="Görsel ekle"
+              className="btn-tactile rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-2 text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <ImagePlus className="h-4 w-4" />
+            </button>
+            {noteImages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowImagePicker((v) => !v)}
+                title="Defter fotoğraflarımdan seç"
+                aria-label="Defter fotoğraflarımdan seç"
+                className={`btn-tactile rounded-xl border px-2.5 py-2 ${
+                  showImagePicker || selectedNoteImageIds.length > 0
+                    ? 'border-[var(--sage)] bg-[var(--sage-soft)] text-[var(--sage-ink)]'
+                    : 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <FolderOpen className="h-4 w-4" />
+              </button>
+            )}
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onPaste={(e) => {
+                const files = extractClipboardImageFiles(e.clipboardData);
+                if (files.length > 0) {
+                  e.preventDefault();
+                  void handleAttachCoachFiles(files);
+                }
+              }}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder="Notlarına, son işlemlerine veya takvime eklememi iste..."
+              placeholder="Notlarına, son işlemlerine, defter görsellerine dair sor..."
               className="flex-1 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--ink)] placeholder-[var(--subtle)] outline-none focus:border-[var(--sel)]"
             />
             <button
               type="button"
               onClick={() => handleSend()}
-              disabled={loading || !input.trim()}
+              disabled={
+                loading ||
+                (!input.trim() && uploadedImages.length === 0 && selectedNoteImageIds.length === 0)
+              }
               className="btn-primary inline-flex items-center justify-center px-3.5 py-2 disabled:opacity-50"
               aria-label="Gönder"
             >

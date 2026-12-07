@@ -20,6 +20,7 @@ import {
   AppSettings,
   CurriculumData,
   StudyLogEntry,
+  TopicNoteImage,
   TopicProgress,
   TopicTestRecord,
   UserAppState,
@@ -31,6 +32,7 @@ import {
   hydrateStudyLog,
   hydrateTestRecord,
   hydrateTimer,
+  hydrateTopicNoteImage,
   hydrateTopicProgress,
   hydrateWeeklyPlan,
   sanitizeCurriculumForFirestore,
@@ -39,6 +41,7 @@ import {
   sanitizeStudyLogForFirestore,
   sanitizeTestRecordForFirestore,
   sanitizeTimerForFirestore,
+  sanitizeTopicNoteImageForFirestore,
   sanitizeTopicProgressForFirestore,
   sanitizeWeeklyDayConfigsForFirestore,
   sanitizeWeeklyPlanForFirestore,
@@ -536,5 +539,115 @@ export async function overwriteCloudBackup(
   }
   for (const plan of state.weeklyPlans) {
     await createWeeklyPlanDoc(uid, plan);
+  }
+}
+
+// ==================== OPTIONAL TOPIC NOTE IMAGES CLOUD SYNC ====================
+// Uses graceful permission handling so local IndexedDB images still work cleanly
+// even before updated `firestore.rules` (allowing `topicNoteImages`) are published.
+
+function isPermissionDeniedError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes('permission') || msg.includes('missing or insufficient permissions');
+}
+
+export function subscribeTopicNoteImages(
+  uid: string,
+  onImagesUpdate: (images: TopicNoteImage[]) => void,
+  onRulesUnavailable?: () => void
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, 'users', uid, 'topicNoteImages'), where('ownerId', '==', uid)),
+    (snap) => {
+      const images: TopicNoteImage[] = [];
+      snap.forEach((docSnap) => {
+        const parsed = hydrateTopicNoteImage(docSnap.data() as Record<string, unknown>);
+        if (parsed.id && parsed.topicId && parsed.dataBase64) {
+          images.push(parsed);
+        }
+      });
+      images.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onImagesUpdate(images);
+    },
+    (error) => {
+      if (isPermissionDeniedError(error)) {
+        console.warn('[NoteImagesSync] Firestore topicNoteImages rules not published yet; staying local.');
+        onRulesUnavailable?.();
+        return;
+      }
+      console.warn('[NoteImagesSync] Snapshot error:', error);
+    }
+  );
+}
+
+export async function upsertTopicNoteImageDoc(
+  uid: string,
+  image: TopicNoteImage,
+  alreadyExists = false
+): Promise<'synced' | 'rules_missing' | 'error'> {
+  const sanitized = sanitizeTopicNoteImageForFirestore(uid, image);
+  const ref = doc(db, 'users', uid, 'topicNoteImages', sanitized.imageId);
+  if (alreadyExists) {
+    try {
+      await updateDoc(ref, {
+        caption: sanitized.caption,
+        extractedText: sanitized.extractedText,
+        extractionStatus: sanitized.extractionStatus,
+        extractionError: sanitized.extractionError,
+        updatedAt: serverTimestamp(),
+      });
+      return 'synced';
+    } catch (error) {
+      if (isPermissionDeniedError(error)) {
+        return 'rules_missing';
+      }
+      const msg = error instanceof Error ? error.message : '';
+      if (!msg.includes('No document to update') && !msg.includes('not-found')) {
+        console.warn('[NoteImagesSync] Update skipped:', error);
+        return 'error';
+      }
+    }
+  }
+
+  try {
+    await setDoc(ref, {
+      ...sanitized,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return 'synced';
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      return 'rules_missing';
+    }
+    console.warn('[NoteImagesSync] Upsert skipped:', error);
+    return 'error';
+  }
+}
+
+export async function deleteTopicNoteImageDoc(uid: string, imageId: string): Promise<void> {
+  const cleanId = sanitizeId(imageId);
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'topicNoteImages', cleanId));
+  } catch (error) {
+    if (!isPermissionDeniedError(error)) {
+      console.warn('[NoteImagesSync] Delete skipped:', error);
+    }
+  }
+}
+
+export async function clearTopicNoteImagesCloud(uid: string): Promise<void> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'users', uid, 'topicNoteImages'), where('ownerId', '==', uid))
+    );
+    if (snap.empty) return;
+    const batch = writeBatch(db);
+    snap.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  } catch (error) {
+    if (!isPermissionDeniedError(error)) {
+      console.warn('[NoteImagesSync] Clear skipped:', error);
+    }
   }
 }

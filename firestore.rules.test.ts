@@ -9,6 +9,7 @@ import {
   sanitizeSettingsForFirestore,
   sanitizeStudyLogForFirestore,
   sanitizeTestRecordForFirestore,
+  sanitizeTopicNoteImageForFirestore,
   sanitizeTopicProgressForFirestore,
   sanitizeWeeklyPlanForFirestore,
 } from './src/utils/firestoreSanitizers';
@@ -108,4 +109,24 @@ test('Sanitizers defensively clamp malicious or oversized payloads to blueprint/
   });
   assert.equal(cleanLog.durationSeconds, 1);
   assert.equal(cleanLog.description.length, LIMITS.LOG_DESC_MAX);
+
+  const cleanNoteImg = sanitizeTopicNoteImageForFirestore('uid-123', {
+    id: 'img..bad$id',
+    topicId: 'top_soz_1',
+    mimeType: 'image/webp',
+    dataBase64: 'A'.repeat(LIMITS.NOTE_IMAGE_DATA_MAX + 5000),
+    width: 1200,
+    height: 900,
+    caption: 'c'.repeat(500),
+    extractedText: 'e'.repeat(20000),
+    extractionStatus: 'ready',
+    extractionError: '',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+  assert.ok(ID_REGEX.test(cleanNoteImg.imageId));
+  assert.equal(cleanNoteImg.dataBase64.length, LIMITS.NOTE_IMAGE_DATA_MAX);
+  assert.equal(cleanNoteImg.caption.length, LIMITS.NOTE_IMAGE_CAPTION_MAX);
+  assert.equal(cleanNoteImg.extractedText.length, LIMITS.NOTE_IMAGE_EXTRACTED_MAX);
+  assert.match(rulesText, /match \/topicNoteImages\/\{imageId\}/);
 });

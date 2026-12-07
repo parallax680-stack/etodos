@@ -18,7 +18,9 @@ import {
   CurriculumData,
   CurriculumTopic,
   ExamPool,
+  PdfWorkspaceSnapshot,
   StudyLogEntry,
+  TopicNoteImage,
   TopicProgress,
   TopicTestRecord,
   WeeklyDayConfig,
@@ -50,6 +52,8 @@ interface WeeklyPlannerPageProps {
   weeklyPlans: WeeklyPlanItem[];
   weeklyDayConfigs: Record<string, WeeklyDayConfig>;
   recentActivities?: ActivityEvent[];
+  noteImages?: TopicNoteImage[];
+  pdfWorkspace?: PdfWorkspaceSnapshot | null;
   timer?: ActiveTimerState;
   elapsedTimerSeconds?: number;
   settings: AppSettings;
@@ -79,6 +83,8 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
   weeklyPlans,
   weeklyDayConfigs,
   recentActivities,
+  noteImages,
+  pdfWorkspace,
   timer,
   elapsedTimerSeconds,
   settings,
@@ -224,11 +230,13 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
       weeklyPlans,
       weeklyDayConfigs,
       recentActivities,
+      noteImages,
+      pdfWorkspace,
       timer,
       elapsedTimerSeconds,
       settings,
       todayISO,
-      maxChars: 48_000,
+      maxChars: 54_000,
     });
 
     const res = await generateWeeklyPlanSuggestion(

@@ -12,6 +12,7 @@ import {
   StudyLogEntry,
   TimerMode,
   TopicAiMessage,
+  TopicNoteImage,
   TopicProgress,
   TopicReviews,
   TopicStatus,
@@ -39,14 +40,17 @@ import { computeNextDaySlot, recomputeTopicStudySeconds } from '../utils/priorit
 import { useFirebaseAuth } from '../contexts/FirebaseContext';
 import {
   clearCloudSubcollections,
+  clearTopicNoteImagesCloud,
   createStudyLogDoc,
   createTestRecordDoc,
   createWeeklyPlanDoc,
   deleteStudyLogDoc,
   deleteTestRecordDoc,
+  deleteTopicNoteImageDoc,
   deleteWeeklyPlanDoc,
   ensureUserWorkspace,
   overwriteCloudBackup,
+  subscribeTopicNoteImages,
   subscribeUserWorkspace,
   syncTopicProgress,
   syncWorkspaceCurriculum,
@@ -55,7 +59,15 @@ import {
   syncWorkspaceTimer,
   updateStudyLogDoc,
   updateWeeklyPlanDoc,
+  upsertTopicNoteImageDoc,
 } from '../services/firestoreSync';
+import {
+  bulkPutLocalNoteImages,
+  clearAllLocalNoteImages,
+  deleteLocalNoteImage,
+  listAllLocalNoteImages,
+  saveLocalNoteImage,
+} from '../services/noteImageStore';
 
 export function useAppStore() {
   const { user, authReady, setSyncStatus, markSynced } = useFirebaseAuth();
@@ -63,6 +75,8 @@ export function useAppStore() {
   const [curriculum, setCurriculum] = useState<CurriculumData>(() => loadCurriculum());
   const [userState, setUserState] = useState<UserAppState>(() => loadUserState());
   const [recentActivities, setRecentActivities] = useState<ActivityEvent[]>(() => loadActivityLog());
+  const [noteImages, setNoteImages] = useState<TopicNoteImage[]>([]);
+  const [noteImagesCloudBlocked, setNoteImagesCloudBlocked] = useState(false);
   const [tickNow, setTickNow] = useState<number>(() => Date.now());
   const [cloudError, setCloudError] = useState<Error | null>(null);
 
@@ -74,10 +88,25 @@ export function useAppStore() {
   // Latest state refs so cloud writes happen cleanly outside React StrictMode updaters
   const stateRef = useRef({ userState, curriculum });
   stateRef.current = { userState, curriculum };
+  const noteImagesRef = useRef<TopicNoteImage[]>([]);
+  noteImagesRef.current = noteImages;
 
   const workspaceReadyRef = useRef(false);
   const syncedProgressIdsRef = useRef<Set<string>>(new Set());
+  const syncedNoteImageIdsRef = useRef<Set<string>>(new Set());
   const noteDebounceRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void listAllLocalNoteImages().then((rows) => {
+      if (!cancelled && rows.length > 0) {
+        setNoteImages(rows);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const activeUid = authReady && user?.uid ? user.uid : null;
 
@@ -126,11 +155,14 @@ export function useAppStore() {
     if (!authReady || !user?.uid) {
       workspaceReadyRef.current = false;
       syncedProgressIdsRef.current = new Set();
+      syncedNoteImageIdsRef.current = new Set();
+      setNoteImagesCloudBlocked(false);
       return;
     }
 
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
+    let unsubscribeImages: (() => void) | null = null;
     const uid = user.uid;
 
     setSyncStatus('syncing');
@@ -146,6 +178,35 @@ export function useAppStore() {
         if (cancelled) return;
 
         workspaceReadyRef.current = true;
+
+        unsubscribeImages = subscribeTopicNoteImages(
+          uid,
+          (cloudImages) => {
+            if (cancelled) return;
+            setNoteImagesCloudBlocked(false);
+            syncedNoteImageIdsRef.current = new Set(cloudImages.map((img) => img.id));
+            setNoteImages((prevLocal) => {
+              const mergedMap = new Map<string, TopicNoteImage>();
+              for (const localImg of prevLocal) {
+                mergedMap.set(localImg.id, localImg);
+              }
+              for (const cloudImg of cloudImages) {
+                const existingLocal = mergedMap.get(cloudImg.id);
+                if (!existingLocal || (cloudImg.updatedAt || '') >= (existingLocal.updatedAt || '')) {
+                  mergedMap.set(cloudImg.id, cloudImg);
+                }
+              }
+              const merged = Array.from(mergedMap.values()).sort((a, b) =>
+                (b.createdAt || '').localeCompare(a.createdAt || '')
+              );
+              void bulkPutLocalNoteImages(cloudImages);
+              return merged;
+            });
+          },
+          () => {
+            if (!cancelled) setNoteImagesCloudBlocked(true);
+          }
+        );
 
         unsubscribe = subscribeUserWorkspace(uid, {
           onMetaUpdate: (meta) => {
@@ -212,6 +273,7 @@ export function useAppStore() {
       cancelled = true;
       workspaceReadyRef.current = false;
       if (unsubscribe) unsubscribe();
+      if (unsubscribeImages) unsubscribeImages();
       Object.values(noteDebounceRef.current).forEach((timerId) => window.clearTimeout(timerId));
       noteDebounceRef.current = {};
     };
@@ -1301,6 +1363,65 @@ export function useAppStore() {
     [activeUid, runCloudTask]
   );
 
+  const addTopicNoteImage = useCallback(
+    (item: TopicNoteImage) => {
+      const next = [item, ...noteImagesRef.current.filter((x) => x.id !== item.id)];
+      noteImagesRef.current = next;
+      setNoteImages(next);
+      void saveLocalNoteImage(item);
+      if (activeUid && workspaceReadyRef.current && !noteImagesCloudBlocked) {
+        void upsertTopicNoteImageDoc(activeUid, item, false).then((st) => {
+          if (st === 'synced') syncedNoteImageIdsRef.current.add(item.id);
+          else if (st === 'rules_missing') setNoteImagesCloudBlocked(true);
+        });
+      }
+      recordActivity('note', `Not fotoğrafı eklendi: ${getTopicTitle(item.topicId)}`);
+    },
+    [activeUid, getTopicTitle, noteImagesCloudBlocked, recordActivity]
+  );
+
+  const updateTopicNoteImage = useCallback(
+    (id: string, patch: Partial<TopicNoteImage>) => {
+      const existing = noteImagesRef.current.find((img) => img.id === id);
+      if (!existing) return;
+      const updated: TopicNoteImage = {
+        ...existing,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      const next = noteImagesRef.current.map((img) => (img.id === id ? updated : img));
+      noteImagesRef.current = next;
+      setNoteImages(next);
+      void saveLocalNoteImage(updated);
+      if (activeUid && workspaceReadyRef.current && !noteImagesCloudBlocked) {
+        const existsInCloud = syncedNoteImageIdsRef.current.has(id);
+        void upsertTopicNoteImageDoc(activeUid, updated, existsInCloud).then((st) => {
+          if (st === 'synced') syncedNoteImageIdsRef.current.add(id);
+          else if (st === 'rules_missing') setNoteImagesCloudBlocked(true);
+        });
+      }
+    },
+    [activeUid, noteImagesCloudBlocked]
+  );
+
+  const deleteTopicNoteImage = useCallback(
+    (id: string) => {
+      const existing = noteImagesRef.current.find((img) => img.id === id);
+      const next = noteImagesRef.current.filter((img) => img.id !== id);
+      noteImagesRef.current = next;
+      setNoteImages(next);
+      void deleteLocalNoteImage(id);
+      if (activeUid && workspaceReadyRef.current && !noteImagesCloudBlocked) {
+        void deleteTopicNoteImageDoc(activeUid, id);
+      }
+      syncedNoteImageIdsRef.current.delete(id);
+      if (existing) {
+        recordActivity('note', `Not fotoğrafı silindi: ${getTopicTitle(existing.topicId)}`);
+      }
+    },
+    [activeUid, getTopicTitle, noteImagesCloudBlocked, recordActivity]
+  );
+
   const clearAllUserData = useCallback(() => {
     const nextTimer = DEFAULT_TIMER_STATE;
     setUserState((prev) => ({
@@ -1312,11 +1433,14 @@ export function useAppStore() {
       weeklyDayConfigs: {},
       timer: nextTimer,
     }));
+    setNoteImages([]);
+    void clearAllLocalNoteImages();
     setRecentActivities([]);
     clearActivityLogStorage();
     if (activeUid) {
       runCloudTask(async () => {
         await clearCloudSubcollections(activeUid);
+        await clearTopicNoteImagesCloud(activeUid);
         await syncWorkspaceDayConfigs(activeUid, {});
         await syncWorkspaceTimer(activeUid, nextTimer);
       });
@@ -1327,6 +1451,8 @@ export function useAppStore() {
     curriculum,
     userState,
     recentActivities,
+    noteImages,
+    noteImagesCloudBlocked,
     recordActivity,
     getElapsedTimerSeconds,
     updateSettings,
@@ -1338,6 +1464,9 @@ export function useAppStore() {
     updateReviewDueDate,
     updateTopicNote,
     updateTopicAiContent,
+    addTopicNoteImage,
+    updateTopicNoteImage,
+    deleteTopicNoteImage,
     appendTopicChatMessages,
     clearTopicChatHistory,
     toggleSubtopic,

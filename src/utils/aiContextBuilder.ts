@@ -4,7 +4,9 @@ import {
   AppSettings,
   CurriculumData,
   CurriculumTopic,
+  PdfWorkspaceSnapshot,
   StudyLogEntry,
+  TopicNoteImage,
   TopicProgress,
   TopicStatus,
   TopicTestRecord,
@@ -34,6 +36,8 @@ export interface FullCockpitContextInput {
   weeklyPlans: WeeklyPlanItem[];
   weeklyDayConfigs?: Record<string, WeeklyDayConfig>;
   recentActivities?: ActivityEvent[];
+  noteImages?: TopicNoteImage[];
+  pdfWorkspace?: PdfWorkspaceSnapshot | null;
   timer?: ActiveTimerState;
   elapsedTimerSeconds?: number;
   settings: AppSettings;
@@ -48,6 +52,8 @@ export interface FullCockpitContextStats {
   notedTopicsCount: number;
   unnotedTopicsCount: number;
   unnotedStudiedTopicsCount: number;
+  noteImagesCount: number;
+  pdfUnlearnedWrongCount: number;
   testRecordsCount: number;
   logsCount: number;
   weeklyPlansCount: number;
@@ -130,11 +136,21 @@ export function buildFullCockpitContext(
     weeklyPlans,
     weeklyDayConfigs = {},
     recentActivities = [],
+    noteImages = [],
+    pdfWorkspace = null,
     timer,
     elapsedTimerSeconds = 0,
     settings,
     maxChars = DEFAULT_MAX_CHARS,
   } = input;
+
+  const imagesByTopicId = new Map<string, TopicNoteImage[]>();
+  for (const img of noteImages) {
+    if (!img?.topicId) continue;
+    const arr = imagesByTopicId.get(img.topicId) ?? [];
+    arr.push(img);
+    imagesByTopicId.set(img.topicId, arr);
+  }
 
   const todayISO = input.todayISO ?? getTodayISO();
   const tomorrowISO = addDaysISO(todayISO, 1);
@@ -169,6 +185,8 @@ export function buildFullCockpitContext(
     subjectName: string;
     topicTitle: string;
     note: string;
+    photoTranscripts: string[];
+    rawPhotoCount: number;
   }> = [];
   const unnotedTopicTitles: string[] = [];
   const unnotedStudiedTopicTitles: string[] = [];
@@ -184,7 +202,14 @@ export function buildFullCockpitContext(
   for (const t of visibleTopics) {
     const prog = progressMap[t.id];
     const trimmedNote = prog?.note?.trim() ?? '';
-    const hasNote = Boolean(trimmedNote);
+    const topicImgs = imagesByTopicId.get(t.id) ?? [];
+    const readyTranscripts = topicImgs
+      .filter((img) => img.extractedText?.trim())
+      .map((img, idx) => {
+        const cap = img.caption?.trim() ? ` (${cleanInlineText(img.caption, 80)})` : '';
+        return `[Defter Fotoğrafı #${idx + 1}${cap}]: ${cleanInlineText(img.extractedText, 1800)}`;
+      });
+    const hasNote = Boolean(trimmedNote) || topicImgs.length > 0;
     const hasStudy =
       (prog?.totalStudySeconds ?? 0) > 0 ||
       prog?.status === 'in_progress' ||
@@ -199,6 +224,8 @@ export function buildFullCockpitContext(
         subjectName: subjectById.get(t.subjectId)?.name ?? '',
         topicTitle: t.title,
         note: cleanInlineText(trimmedNote, 4000),
+        photoTranscripts: readyTranscripts,
+        rawPhotoCount: topicImgs.length,
       });
     } else {
       unnotedTopicTitles.push(t.title);
@@ -259,17 +286,28 @@ export function buildFullCockpitContext(
     );
   }
 
-  // 3. Aldığın Tüm Kişisel Notlar (Tam Metin) & Not Durumu
+  // 3. Aldığın Tüm Kişisel Notlar & Defter Fotoğrafları (Tam Metin)
   const noteSectionLines: string[] = [
-    `### 3. ALDIĞIN TÜM KİŞİSEL NOTLAR (${notedTopicsDetailed.length}/${visibleTopics.length} konu notlu)`,
+    `### 3. ALDIĞIN TÜM KİŞİSEL NOTLAR VE DEFTER FOTOĞRAFLARI (${notedTopicsDetailed.length}/${visibleTopics.length} konu notlu · ${noteImages.length} fotoğraf)`,
   ];
   if (notedTopicsDetailed.length > 0) {
     for (const item of notedTopicsDetailed) {
       const subjSuffix = item.subjectName ? ` [${item.subjectName}]` : '';
-      noteSectionLines.push(`- **${item.topicTitle}${subjSuffix}:**\n  ${item.note.replace(/\n/g, '\n  ')}`);
+      const photoSuffix = item.rawPhotoCount > 0 ? ` (${item.rawPhotoCount} defter fotoğrafı)` : '';
+      noteSectionLines.push(`- **${item.topicTitle}${subjSuffix}${photoSuffix}:**`);
+      if (item.note) {
+        noteSectionLines.push(`  ${item.note.replace(/\n/g, '\n  ')}`);
+      }
+      for (const tr of item.photoTranscripts) {
+        noteSectionLines.push(`  • ${tr.replace(/\n/g, '\n    ')}`);
+      }
+      if (item.rawPhotoCount > item.photoTranscripts.length) {
+        const unreadCount = item.rawPhotoCount - item.photoTranscripts.length;
+        noteSectionLines.push(`  • (${unreadCount} fotoğraf henüz metne çevrilmedi; sohbetten görsel olarak seçilebilir)`);
+      }
     }
   } else {
-    noteSectionLines.push('- Henüz hiçbir konuya kişisel not alınmamış.');
+    noteSectionLines.push('- Henüz hiçbir konuya kişisel not veya not fotoğrafı eklenmemiş.');
   }
   noteSectionLines.push(
     `- Çalışılmış Ama Henüz Not Alınmamış Konular (${unnotedStudiedTopicTitles.length}): ${unnotedStudiedTopicTitles.length > 0 ? unnotedStudiedTopicTitles.join(', ') : 'Yok'}`
@@ -317,11 +355,13 @@ export function buildFullCockpitContext(
       const remainingSubs = topic.subtopics.filter((s) => !doneSubIds.has(s.id)).map((s) => s.title);
       const topicTests = testsByTopicId.get(topic.id) ?? [];
 
+      const topicImgsCount = (imagesByTopicId.get(topic.id) ?? []).length;
       const metaParts = [
         `Durum: ${statusText}`,
         `Süre: ${formatDuration(studySec)}`,
         `Alt başlık: ${doneSubs.length}/${topic.subtopics.length}`,
       ];
+      if (topicImgsCount > 0) metaParts.push(`Defter Fotoğrafı: ${topicImgsCount} adet`);
       if (prog?.completedAt) metaParts.push(`Bitiş: ${prog.completedAt}`);
       if (topicTests.length > 0) metaParts.push(`Test: ${topicTests.length} adet`);
       else if (studySec > 0 || prog?.status !== 'not_started') metaParts.push('Test: Henüz çözülmedi');
@@ -341,8 +381,12 @@ export function buildFullCockpitContext(
 
       // Personal note reference (full text already included prominently in Section 3)
       const rawNote = prog?.note?.trim();
-      if (rawNote) {
-        curriculumLines.push('  • Kişisel Not: Mevcut (3. bölümde tam metni paylaşıldı)');
+      if (rawNote || topicImgsCount > 0) {
+        curriculumLines.push(
+          `  • Kişisel Not & Fotoğraf: Mevcut (3. bölümde tam metni paylaşıldı${
+            topicImgsCount > 0 ? ` · ${topicImgsCount} fotoğraf` : ''
+          })`
+        );
       } else {
         curriculumLines.push('  • Kişisel Not: (Not alınmamış)');
       }
@@ -482,10 +526,43 @@ export function buildFullCockpitContext(
   }
   sections.push(planLines.join('\n'));
 
-  // 9. SON UYGULAMA İŞLEMLERİ (CANLI AKTİVİTE AKIŞI)
+  // 9. PDF ÇALIŞMA DEFTERİ & YANLIŞ DEFTERİ (Tüm Çalışma Alanları Senkronu)
+  if (pdfWorkspace) {
+    const pdfLines: string[] = [
+      `### 9. PDF ÇALIŞMA DEFTERİ & YANLIŞ DEFTERİ (${pdfWorkspace.activePdfCount} PDF · ${pdfWorkspace.totalSolvedQuestions} soru · ${formatDuration(pdfWorkspace.totalPdfSeconds)} PDF odak · ${pdfWorkspace.unlearnedWrongCount} öğrenilmemiş yanlış)`,
+    ];
+    if (pdfWorkspace.recentAttempts.length > 0) {
+      pdfLines.push('- **Son PDF Test Denemeleri:**');
+      for (const att of pdfWorkspace.recentAttempts.slice(0, 10)) {
+        pdfLines.push(
+          `  • [${att.subject}] ${cleanInlineText(att.testTitle, 100)}: ${att.correct}D ${att.wrong}Y ${att.blank}B (Net ${att.net})`
+        );
+      }
+    }
+    if (pdfWorkspace.unlearnedWrongs.length > 0) {
+      pdfLines.push(`- **Öğrenilmemiş Yanlış Sorular (İlk ${Math.min(pdfWorkspace.unlearnedWrongs.length, 15)} kayıt):**`);
+      for (const wr of pdfWorkspace.unlearnedWrongs.slice(0, 15)) {
+        const noteText = wr.note ? ` | Not: ${cleanInlineText(wr.note, 180)}` : '';
+        pdfLines.push(
+          `  • [${wr.subject}] Soru #${wr.questionNumber} (s.${wr.page}): İşaretlenen ${wr.userAnswer} → Doğru ${wr.correctAnswer}${noteText}`
+        );
+      }
+    }
+    if (pdfWorkspace.pinnedNotes.length > 0) {
+      pdfLines.push(`- **PDF Sayfa İğne Notları (Son ${Math.min(pdfWorkspace.pinnedNotes.length, 15)}):**`);
+      for (const pn of pdfWorkspace.pinnedNotes.slice(0, 15)) {
+        pdfLines.push(
+          `  • ${cleanInlineText(pn.pdfTitle, 80)} [${pn.subject}] s.${pn.page}: ${cleanInlineText(pn.text, 240)}`
+        );
+      }
+    }
+    sections.push(pdfLines.join('\n'));
+  }
+
+  // 10. SON UYGULAMA İŞLEMLERİ (CANLI AKTİVİTE AKIŞI)
   if (recentActivities.length > 0) {
     const activityLines = [
-      `### 9. SON UYGULAMA İŞLEMLERİ — CANLI AKTİVİTE AKIŞI (Son ${Math.min(recentActivities.length, 40)} işlem)`,
+      `### 10. SON UYGULAMA İŞLEMLERİ — CANLI AKTİVİTE AKIŞI (Son ${Math.min(recentActivities.length, 40)} işlem)`,
     ];
     for (const act of recentActivities.slice(0, 40)) {
       const dt = act.timestamp.replace('T', ' ').slice(0, 16);
@@ -510,6 +587,8 @@ export function buildFullCockpitContext(
       notedTopicsCount: notedTopicsDetailed.length,
       unnotedTopicsCount: unnotedTopicTitles.length,
       unnotedStudiedTopicsCount: unnotedStudiedTopicTitles.length,
+      noteImagesCount: noteImages.length,
+      pdfUnlearnedWrongCount: pdfWorkspace?.unlearnedWrongCount ?? 0,
       testRecordsCount: testRecords.length,
       logsCount: logs.length,
       weeklyPlansCount: weeklyPlans.length,

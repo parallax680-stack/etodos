@@ -371,6 +371,64 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidTopicNoteImage(data, userId, imageId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'imageId',
+          'topicId',
+          'mimeType',
+          'dataBase64',
+          'width',
+          'height',
+          'caption',
+          'extractedText',
+          'extractionStatus',
+          'extractionError',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'imageId',
+          'topicId',
+          'mimeType',
+          'dataBase64',
+          'width',
+          'height',
+          'caption',
+          'extractedText',
+          'extractionStatus',
+          'extractionError',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.imageId)
+        && data.imageId == imageId
+        && isValidId(data.topicId)
+        && data.mimeType in ['image/webp', 'image/jpeg', 'image/png']
+        && data.dataBase64 is string
+        && data.dataBase64.size() >= 1
+        && data.dataBase64.size() <= 450000
+        && data.width is int
+        && data.width >= 1
+        && data.width <= 8000
+        && data.height is int
+        && data.height >= 1
+        && data.height <= 8000
+        && data.caption is string
+        && data.caption.size() <= 300
+        && data.extractedText is string
+        && data.extractedText.size() <= 15000
+        && data.extractionStatus in ['pending', 'ready', 'error', 'skipped']
+        && data.extractionError is string
+        && data.extractionError.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ==================== COLLECTION RULES ====================
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -584,6 +642,43 @@ service cloud.firestore {
         allow delete: if isOwner(userId)
           && isValidId(userId)
           && isValidId(planId)
+          && workspaceExists(userId);
+      }
+
+      // Subcollection 5: Topic handwritten / notebook photo notes + AI transcripts
+      match /topicNoteImages/{imageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(imageId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(imageId)
+          && isValidTopicNoteImage(incoming(), userId, imageId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(imageId)
+          && isValidTopicNoteImage(incoming(), userId, imageId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().imageId == existing().imageId
+          && incoming().topicId == existing().topicId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && workspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'caption',
+            'extractedText',
+            'extractionStatus',
+            'extractionError',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(imageId)
           && workspaceExists(userId);
       }
     }

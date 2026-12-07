@@ -22,6 +22,8 @@ const DEPRECATED_MODEL_PREFIXES = ['gemini-1.0', 'gemini-1.5', 'gemini-2.0', 'ge
 const DEPRECATED_EXACT_MODELS = new Set(['gemini-pro', 'gemini-pro-vision', 'gemini-4-argon']);
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_IMAGE_BASE64_LEN = 5_500_000;
+const MAX_COMBINED_IMAGES_BASE64_LEN = 3_600_000;
+const MAX_IMAGES_PER_REQUEST = 4;
 
 type ThinkingPreference = 'auto' | 'low' | 'medium' | 'high';
 type TextPart = { text: string };
@@ -135,6 +137,37 @@ function extractValidatedImage(raw: unknown): { mimeType: string; data: string }
   if (!/^[A-Za-z0-9+/=]+$/.test(data)) return null;
 
   return { mimeType, data };
+}
+
+function extractValidatedImages(
+  rawImages: unknown,
+  rawSingle?: unknown,
+  maxCount = MAX_IMAGES_PER_REQUEST
+): Array<{ mimeType: string; data: string }> {
+  const candidates: Array<{ mimeType: string; data: string }> = [];
+  if (Array.isArray(rawImages)) {
+    for (const entry of rawImages) {
+      const valid = extractValidatedImage(entry);
+      if (valid) candidates.push(valid);
+      if (candidates.length >= maxCount) break;
+    }
+  }
+  if (candidates.length === 0 && rawSingle) {
+    const single = extractValidatedImage(rawSingle);
+    if (single) candidates.push(single);
+  }
+
+  // Keep total request payload safely below Vercel serverless limits
+  const accepted: Array<{ mimeType: string; data: string }> = [];
+  let totalLen = 0;
+  for (const img of candidates) {
+    if (totalLen + img.data.length > MAX_COMBINED_IMAGES_BASE64_LEN && accepted.length > 0) {
+      break;
+    }
+    accepted.push(img);
+    totalLen += img.data.length;
+  }
+  return accepted;
 }
 
 function parseValidatedImageDataUrl(
@@ -581,6 +614,92 @@ app.get('/api/ai/models', async (req: Request, res: Response) => {
 
 // ==================== KOKPIT AI ROUTES ====================
 
+app.post('/api/ai/extract-note-image', async (req: Request, res: Response) => {
+  const ai = getAiClient(req);
+  if (!ai) {
+    res.status(401).json({ ok: false, code: 'NO_API_KEY', message: NO_KEY_MESSAGE });
+    return;
+  }
+
+  const image = extractValidatedImage(req.body?.image);
+  if (!image) {
+    res.status(400).json({
+      ok: false,
+      code: 'BAD_REQUEST',
+      message: 'Okunacak geçerli bir not fotoğrafı (JPG, PNG veya WEBP) gerekli.',
+    });
+    return;
+  }
+
+  const topicTitle = clampString(req.body?.topicTitle, 200);
+  const subjectName = clampString(req.body?.subjectName, 200);
+  const model = getModelName(req.body?.model);
+
+  const systemInstruction = `Sen ALES ve MEB-AGS hazırlanan öğrencinin el yazısı defter fotoğraflarını, kitap/föy özetlerini, şemaları ve tabloları düzenli çalışma notuna dönüştüren uzman asistansın.
+GÖREVİN:
+1. Görseldeki el yazısını, başlıkları, oklarla çizilmiş ilişkileri, formülleri, tarihleri, harita/grafik etiketlerini ve önemli vurguları Türkçe olarak eksiksiz ve anlaşılır biçimde Markdown metnine dök.
+2. Okunamayan çok silik bir kelime varsa tahmin uydurma; "(silik)" diye belirt.
+3. Görseldeki bilgi gerçekten bir harita, şekil veya tablo ise yapısını da kısa maddelerle tarif et ki metni okuyan sınav koçu görseldeki tüm mantığı anlayabilsin.
+4. "suggestedCaption" için 3-6 kelimelik kısa Türkçe başlık yaz (ör. "Osmanlı Kültür Medeniyet Tablosu" veya "Üslü Sayılar Formül Özeti").`;
+
+  const promptText = `Ders: ${subjectName || 'Genel'}\nKonu: ${topicTitle || 'Çalışma Notu'}\nBu not fotoğrafını oku ve JSON formatında {"suggestedCaption": "...", "extractedText": "..."} olarak döndür.`;
+  const thinkingLevel = getResolvedThinkingLevel(req, ThinkingLevel.MEDIUM);
+
+  try {
+    const result = await generateWithFallback(
+      ai,
+      model,
+      {
+        parts: [
+          { inlineData: { mimeType: image.mimeType, data: image.data } },
+          { text: promptText },
+        ],
+      },
+      {
+        systemInstruction,
+        thinkingLevel,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            suggestedCaption: { type: Type.STRING },
+            extractedText: { type: Type.STRING },
+          },
+          required: ['suggestedCaption', 'extractedText'],
+        },
+      }
+    );
+
+    const cleaned = result.text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    let suggestedCaption = 'Defter Notu';
+    let extractedText = result.text.trim();
+    try {
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned) as {
+        suggestedCaption?: string;
+        extractedText?: string;
+      };
+      if (typeof parsed.suggestedCaption === 'string' && parsed.suggestedCaption.trim()) {
+        suggestedCaption = parsed.suggestedCaption.trim().slice(0, 120);
+      }
+      if (typeof parsed.extractedText === 'string' && parsed.extractedText.trim()) {
+        extractedText = parsed.extractedText.trim().slice(0, 14000);
+      }
+    } catch {
+      extractedText = cleaned.slice(0, 14000);
+    }
+
+    res.json({
+      ok: true,
+      data: { suggestedCaption, extractedText },
+      usedModel: result.usedModel,
+      thinkingLevel,
+    });
+  } catch (err) {
+    const mapped = classifyGeminiError(err, model);
+    res.status(mapped.status).json({ ok: false, code: mapped.code, message: mapped.message });
+  }
+});
+
 app.post('/api/ai/topic-chat', async (req: Request, res: Response) => {
   const ai = getAiClient(req);
   if (!ai) {
@@ -592,18 +711,19 @@ app.post('/api/ai/topic-chat', async (req: Request, res: Response) => {
   const subjectName = clampString(req.body?.subjectName, 200);
   const examLabel = clampString(req.body?.examLabel, 80);
   const subtopics = clampStringList(req.body?.subtopics, 25, 160);
-  const userNote = clampString(req.body?.userNote, 4000);
+  const userNote = clampString(req.body?.userNote, 12000);
+  const notePhotoDigest = clampString(req.body?.notePhotoDigest, 12000);
   const testSummary = clampString(req.body?.testSummary, 800);
   const message = clampString(req.body?.message, 2500);
-  const image = extractValidatedImage(req.body?.image);
+  const images = extractValidatedImages(req.body?.images, req.body?.image, 4);
   const model = getModelName(req.body?.model);
 
   if (!topicTitle) {
     res.status(400).json({ ok: false, code: 'BAD_REQUEST', message: 'Konu başlığı gerekli.' });
     return;
   }
-  if (!message && !image) {
-    res.status(400).json({ ok: false, code: 'BAD_REQUEST', message: 'Bir mesaj yaz veya soru görseli ekle.' });
+  if (!message && images.length === 0) {
+    res.status(400).json({ ok: false, code: 'BAD_REQUEST', message: 'Bir mesaj yaz veya not/soru görseli ekle.' });
     return;
   }
 
@@ -614,12 +734,14 @@ AKTİF KONU BAĞLAMI:
 - Ders: ${subjectName || 'Genel'}
 - Konu: ${topicTitle}
 - Alt Başlıklar: ${subtopics.length > 0 ? subtopics.join(', ') : 'Genel kapsam'}
-- Adayın Kendi Notu: ${userNote || 'Henüz kişisel not girilmedi'}
+- Adayın Kendi Markdown Notu: ${userNote || 'Henüz kişisel not girilmedi'}
+- Adayın Bu Konuya Eklediği Defter Fotoğrafı Notları:
+${notePhotoDigest || 'Henüz not fotoğrafı metni eklenmedi'}
 - Bu Konudaki Test Kayıtları: ${testSummary || 'Henüz test kaydı yok'}
 
 KURALLAR:
-- Adayın bu sohbette paylaştığı kendi bilgilerini, takıldığı yerleri, özel kuralları ve yüklediği soru görsellerini dikkate al ve hafızanda tutarak yanıt ver.
-- Görsel yüklendiyse sorunun bu konunun hangi alt başlığına ait olduğunu, soru tarzını ve adım adım çözüm mantığını net biçimde açıkla.
+- Adayın bu sohbette paylaştığı kendi bilgilerini, takıldığı yerleri, yüklediği defter/not veya soru görsellerini dikkate alarak yanıt ver.
+- Eğer görsel bir ders/defter notuysa eksik/hatalı noktaları nazikçe yakala, özetle veya öğrencinin notundan mini quiz/pekiştirme sorusu üret; eğer soru görseliyse hangi alt başlığa ait olduğunu, çeldiricileri ve adım adım çözüm mantığını anlat.
 - Gereksiz kalıp cümleler kullanma; adayın sorduğu şeye doğrudan, anlaşılır, Türkçe Markdown formatında yanıt ver.`;
 
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-14) : [];
@@ -637,19 +759,21 @@ KURALLAR:
     }
   }
 
-  const userParts: ContentPart[] = [];
-  if (image) {
-    userParts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
-  }
+  const userParts: ContentPart[] = images.map((img) => ({
+    inlineData: { mimeType: img.mimeType, data: img.data },
+  }));
   userParts.push({
     text:
       message ||
-      'Bu soru fotoğrafını incele: Bu konunun hangi alt başlığıyla ilgili, soru tarzı nedir ve nasıl çözülür?',
+      'Eklediğim görsel(ler)i incele: bu konunun neresiyle ilgili, önemli noktalar/hatalar neler ve nasıl pekiştirmeliyim?',
   });
 
   contents.push({ role: 'user', parts: userParts });
 
-  const thinkingLevel = getResolvedThinkingLevel(req, image ? ThinkingLevel.HIGH : ThinkingLevel.LOW);
+  const thinkingLevel = getResolvedThinkingLevel(
+    req,
+    images.length === 1 ? ThinkingLevel.HIGH : images.length > 1 ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW
+  );
 
   try {
     const { text, usedModel } = await generateTextWithFallback(
@@ -790,7 +914,7 @@ app.post('/api/ai/weekly-plan', async (req: Request, res: Response) => {
   const inProgressTopics = clampStringList(req.body?.inProgressTopics, 15, 160);
   const completedCount = Math.max(0, Number(req.body?.completedCount) || 0);
   const existingPlanSummary = clampString(req.body?.existingPlanSummary, 600);
-  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 6000);
+  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 56000);
   const model = getModelName(req.body?.model);
 
   const systemInstruction = `Sen 2027 ALES/1 (18 Nisan 2027) ve 2027 MEB-AGS-P1 (8 Mayıs 2027, ÖABT'siz) sınavlarına hazırlanan bir adayın uzman çalışma planlayıcısısın.
@@ -854,9 +978,10 @@ app.post('/api/ai/coach', async (req: Request, res: Response) => {
     return;
   }
 
-  const question = clampString(req.body?.question, 1200);
-  if (!question) {
-    res.status(400).json({ ok: false, code: 'BAD_REQUEST', message: 'Soru metni gerekli.' });
+  const question = clampString(req.body?.question, 2500);
+  const images = extractValidatedImages(req.body?.images, req.body?.image, 4);
+  if (!question && images.length === 0) {
+    res.status(400).json({ ok: false, code: 'BAD_REQUEST', message: 'Soru metni veya görsel gerekli.' });
     return;
   }
 
@@ -873,14 +998,14 @@ app.post('/api/ai/coach', async (req: Request, res: Response) => {
   const recentLogsSummary = clampStringList(req.body?.recentLogsSummary, 8, 180);
   const curriculumTopics = clampStringList(req.body?.curriculumTopics, 80, 140);
   const todayISO = clampString(req.body?.todayISO, 20) || new Date().toISOString().slice(0, 10);
-  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 6000);
+  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 56000);
 
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-10) : [];
   const contents: Array<{ role: 'user' | 'model'; parts: ContentPart[] }> = [];
 
   for (const item of rawHistory) {
     if (item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string') {
-      const cleaned = item.text.trim().slice(0, 1800);
+      const cleaned = item.text.trim().slice(0, 2200);
       if (cleaned) {
         contents.push({
           role: item.role === 'user' ? 'user' : 'model',
@@ -896,14 +1021,20 @@ app.post('/api/ai/coach', async (req: Request, res: Response) => {
     ? ''
     : weekdayNames[parsedToday.getDay()];
 
-  const systemInstruction = `Sen 2027 ALES/1 (18 Nisan 2027) ve 2027 MEB-AGS-P1 (8 Mayıs 2027 — ÖABT yok) sınavlarına hazırlanan Görsel İletişim Tasarımı mezunu adayın kişisel AI Çalışma Koçusun.
+  const systemInstruction = `Sen 2027 ALES/1 (18 Nisan 2027) ve 2027 MEB-AGS-P1 (8 Mayıs 2027 — ÖABT yok) sınavlarına hazırlanan Görsel İletişim Tasarımı mezunu adayın TÜM ÇALIŞMA ALANLARINA hakim kişisel AI Sınav Koçusun.
 
-TEMEL PRENSİPLERİN:
+TEMEL KOÇLUK & TEŞHİS PRENSİPLERİN:
 1. Ortak Sözel & Ortak Sayısal konuları her iki sınava birden etki eder (%40 AGS-P1 + ALES temeli). Önce ortak temeli sağlamlaştır, sonra alan derslerine geç.
 2. Ardından ALES Özel & Eğitim Bilimleri (%25) ve Tarih (%15), Coğrafya (%10), Mevzuat (%10) sırasını gözet.
-3. Adayın test sonuçları ve tekrar durumuna göre gerçekçi, kişisel yorumlar yap; sabit bir günlük dakika zorunluluğu dayatma.
-4. Geceleri uyumadan önce o gün çalışılanların 10-15 dakikalık kısa tekrarını destekle.
-5. Net, kompakt, uygulanabilir ve Türkçe yanıt ver; gereksiz uzatma.
+3. PROAKTİF HATA & EKSİK DEDEKTÖRÜ OL: Aşağıdaki [DETAYLI KOKPİT BAĞLAMI] içindeki yazılı notları, defter fotoğrafı metinlerini, konu testlerini, PDF Çalışma Defteri netlerini, öğrenilmemiş yanlış soruları, odak oturumlarını ve haftalık planları BİRLİKTE çapraz analiz et:
+   - Çalışılmış ama test çözülmemiş veya not/fotoğraf eklenmemiş kör noktaları yakala.
+   - Yanlış Defterinde veya test notlarında biriken zayıf dersleri ve yanlış sebeplerini açıkça tespit et.
+   - Kullanıcının aldığı defter/yazılı notlarda kavramsal eksik, kafa karışıklığı veya unutulan alt başlık varsa hemen uyar.
+4. Aday senden durum özeti / brifing istediğinde: net rakamlar ve somut konu isimleriyle **Kısa Koç Brifingi → Tespit Edilen Hata/Kör Noktalar → Bugün/Yarın Somut Aksiyon** düzeninde cevap ver.
+5. Sabit günlük dakika zorunluluğu dayatma; geceleri 10-15 dakikalık hızlı tekrarı destekle; net, kompakt, uygulanabilir ve Türkçe yanıt ver.
+
+GÖRSELLER:
+- Kullanıcı sohbete defter notu, tablo, şema veya soru fotoğrafı iliştirdiyse içeriğini doğrudan okuyup adayın diğer çalışma verileriyle ilişkilendir.
 
 TAKVİM YAZMA YETKİSİ (ÇOK ÖNEMLİ):
 - Sen bu kokpit uygulamasının takvimine kullanıcı onayıyla doğrudan kayıt ekleyebilen entegre koçsun!
@@ -917,7 +1048,7 @@ TAKVİM YAZMA YETKİSİ (ÇOK ÖNEMLİ):
 - Kurallar:
   1. "date" alanını bugünün tarihine (${todayISO}${todayWeekday ? ` · ${todayWeekday}` : ''}) göre DOĞRU YYYY-MM-DD tarihi olarak hesapla.
   2. "topicTitle" mutlaka aşağıdaki geçerli müfredat konularından BİREBİR seçilsin.
-  3. Eğer aday takvime/programa ekleme istemediyse sadece sohbet ediyorsa \`calendar-actions\` bloğu EKLEME.`;
+  3. Eğer aday takvime/programa ekleme istemediyse sadece sohbet/brifing ediyorsa \`calendar-actions\` bloğu EKLEME.`;
 
   const telemetry = `[CANLI KOKPİT ÖZETİ]
 - Bugünün Tarihi: ${todayISO}${todayWeekday ? ` (${todayWeekday})` : ''}
@@ -937,12 +1068,22 @@ ${recentLogsSummary.map((l) => `  • ${l}`).join('\n') || '  • Henüz kayıt 
     fullCockpitContext ? `\n\n[DETAYLI KOKPİT BAĞLAMI]\n${fullCockpitContext}` : ''
   }`;
 
-  contents.push({
-    role: 'user',
-    parts: [{ text: `${telemetry}\n\nAdayın Sorusu: "${question}"` }],
+  const userParts: ContentPart[] = images.map((img) => ({
+    inlineData: { mimeType: img.mimeType, data: img.data },
+  }));
+  userParts.push({
+    text: `${telemetry}\n\nAdayın Sorusu: "${question || 'Eklediğim görsel(ler)i ve mevcut çalışma verilerimi inceleyip yorumla.'}"`,
   });
 
-  const thinkingLevel = getResolvedThinkingLevel(req, ThinkingLevel.LOW);
+  contents.push({
+    role: 'user',
+    parts: userParts,
+  });
+
+  const thinkingLevel = getResolvedThinkingLevel(
+    req,
+    images.length > 0 ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW
+  );
 
   try {
     const { text, usedModel } = await generateTextWithFallback(

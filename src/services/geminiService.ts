@@ -261,6 +261,25 @@ export async function fetchAvailableAiModels(overrideApiKey?: string): Promise<A
   }
 }
 
+export interface ExtractedNoteImageResult {
+  suggestedCaption: string;
+  extractedText: string;
+}
+
+export async function extractNoteFromImage(
+  params: {
+    image: ImageUploadPayload;
+    topicTitle?: string;
+    subjectName?: string;
+  },
+  model = 'gemini-3.6-flash'
+): Promise<GeminiResponse<ExtractedNoteImageResult>> {
+  return postAiRoute<ExtractedNoteImageResult>('/api/ai/extract-note-image', {
+    ...params,
+    model,
+  });
+}
+
 export async function sendTopicChatMessage(
   params: {
     topicTitle: string;
@@ -268,10 +287,12 @@ export async function sendTopicChatMessage(
     subtopics: string[];
     examLabel: string;
     userNote: string;
+    notePhotoDigest?: string;
     testSummary: string;
     history: CoachHistoryMessage[];
     message: string;
     image?: ImageUploadPayload | null;
+    images?: ImageUploadPayload[];
     fullCockpitContext?: unknown;
     [extra: string]: unknown;
   },
@@ -326,6 +347,7 @@ export async function generateWeeklyPlanSuggestion(
 export async function askStudyCoach(
   params: {
     question: string;
+    images?: ImageUploadPayload[];
     history: CoachHistoryMessage[];
     alesDaysLeft: number;
     agsDaysLeft: number;

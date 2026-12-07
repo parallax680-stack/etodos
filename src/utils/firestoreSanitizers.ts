@@ -3,6 +3,7 @@ import {
   AppSettings,
   CurriculumData,
   StudyLogEntry,
+  TopicNoteImage,
   TopicProgress,
   TopicTestRecord,
   WeeklyDayConfig,
@@ -32,6 +33,9 @@ export const LIMITS = {
   DAY_CONFIGS_MAX: 200,
   SUBJECTS_MAX: 40,
   TOPICS_MAX: 250,
+  NOTE_IMAGE_DATA_MAX: 450000,
+  NOTE_IMAGE_CAPTION_MAX: 300,
+  NOTE_IMAGE_EXTRACTED_MAX: 15000,
 } as const;
 
 export function sanitizeId(raw: string, fallback = 'id-item'): string {
@@ -250,6 +254,29 @@ export function sanitizeWeeklyPlanForFirestore(ownerId: string, item: WeeklyPlan
   };
 }
 
+export function sanitizeTopicNoteImageForFirestore(ownerId: string, item: TopicNoteImage) {
+  const validMimes = new Set(['image/webp', 'image/jpeg', 'image/png']);
+  const mimeType = validMimes.has(item.mimeType) ? item.mimeType : 'image/jpeg';
+  const validStatuses = new Set(['pending', 'ready', 'error', 'skipped']);
+  const extractionStatus = validStatuses.has(item.extractionStatus)
+    ? item.extractionStatus
+    : 'skipped';
+
+  return {
+    ownerId: sanitizeId(ownerId),
+    imageId: sanitizeId(item.id),
+    topicId: sanitizeId(item.topicId),
+    mimeType,
+    dataBase64: clampStr(item.dataBase64, LIMITS.NOTE_IMAGE_DATA_MAX),
+    width: Math.round(clampNum(item.width, 1, 8000, 800)),
+    height: Math.round(clampNum(item.height, 1, 8000, 600)),
+    caption: clampStr(item.caption ?? '', LIMITS.NOTE_IMAGE_CAPTION_MAX),
+    extractedText: clampStr(item.extractedText ?? '', LIMITS.NOTE_IMAGE_EXTRACTED_MAX),
+    extractionStatus,
+    extractionError: clampStr(item.extractionError ?? '', 300),
+  };
+}
+
 // ==================== FIRESTORE -> APP HYDRATION HELPERS ====================
 function tsToIso(val: unknown): string {
   if (val && typeof val === 'object' && 'toDate' in val && typeof (val as { toDate: () => Date }).toDate === 'function') {
@@ -328,6 +355,34 @@ export function hydrateWeeklyPlan(docData: Record<string, unknown>): WeeklyPlanI
     completed: Boolean(docData.completed),
     note: typeof docData.note === 'string' ? docData.note : '',
     createdAt: tsToIso(docData.createdAt),
+  };
+}
+
+export function hydrateTopicNoteImage(docData: Record<string, unknown>): TopicNoteImage {
+  const mime = docData.mimeType;
+  const status = docData.extractionStatus;
+  return {
+    id: String(docData.imageId || ''),
+    topicId: String(docData.topicId || ''),
+    mimeType:
+      mime === 'image/webp' || mime === 'image/png' || mime === 'image/jpeg'
+        ? mime
+        : 'image/jpeg',
+    dataBase64: typeof docData.dataBase64 === 'string' ? docData.dataBase64 : '',
+    width: typeof docData.width === 'number' ? docData.width : 800,
+    height: typeof docData.height === 'number' ? docData.height : 600,
+    caption: typeof docData.caption === 'string' ? docData.caption : '',
+    extractedText: typeof docData.extractedText === 'string' ? docData.extractedText : '',
+    extractionStatus:
+      status === 'pending' || status === 'ready' || status === 'error' || status === 'skipped'
+        ? status
+        : 'skipped',
+    extractionError:
+      typeof docData.extractionError === 'string' && docData.extractionError
+        ? docData.extractionError
+        : undefined,
+    createdAt: tsToIso(docData.createdAt),
+    updatedAt: tsToIso(docData.updatedAt),
   };
 }
 

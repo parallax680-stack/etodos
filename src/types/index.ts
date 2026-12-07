@@ -87,7 +87,58 @@ export interface TopicAiMessage {
   role: 'user' | 'assistant';
   text: string;
   hasImage?: boolean;
+  attachedImageIds?: string[];
   createdAt: string;
+}
+
+export type NoteImageMimeType = 'image/webp' | 'image/jpeg' | 'image/png';
+
+export type NoteImageExtractionStatus = 'pending' | 'ready' | 'error' | 'skipped';
+
+export interface TopicNoteImage {
+  id: string;
+  topicId: string;
+  mimeType: NoteImageMimeType;
+  dataBase64: string; // Pure compressed base64 without data: prefix
+  width: number;
+  height: number;
+  caption: string;
+  extractedText: string;
+  extractionStatus: NoteImageExtractionStatus;
+  extractionError?: string;
+  createdAt: string; // ISO
+  updatedAt: string; // ISO
+}
+
+export interface PdfWorkspaceSnapshot {
+  activePdfCount: number;
+  totalAttempts: number;
+  totalPdfSeconds: number;
+  totalSolvedQuestions: number;
+  unlearnedWrongCount: number;
+  recentAttempts: Array<{
+    testTitle: string;
+    subject: string;
+    correct: number;
+    wrong: number;
+    blank: number;
+    net: number;
+    completedAt: number;
+  }>;
+  unlearnedWrongs: Array<{
+    subject: string;
+    questionNumber: number;
+    page: number;
+    correctAnswer: string;
+    userAnswer: string;
+    note: string;
+  }>;
+  pinnedNotes: Array<{
+    pdfTitle: string;
+    subject: string;
+    page: number;
+    text: string;
+  }>;
 }
 
 export interface TopicProgress {
