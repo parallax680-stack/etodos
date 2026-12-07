@@ -29,7 +29,7 @@ import {
   getTodayISO,
 } from '../utils/dateUtils';
 import { isTopicCompleted } from '../utils/progressStats';
-import { computeTopicTestStats } from '../utils/priorityEngine';
+import { computeTopicTestStats, getWeakAndWeeklyReviewQueue } from '../utils/priorityEngine';
 import { analyzeTestPerformance } from '../services/geminiService';
 import { QuestionPhotoAnalyzer } from '../components/QuestionPhotoAnalyzer';
 import { MarkdownView } from '../components/MarkdownView';
@@ -67,6 +67,7 @@ interface JournalAnalyticsPageProps {
   onAddTestRecord: (entry: Omit<TopicTestRecord, 'id' | 'createdAt'>) => void;
   onDeleteTestRecord: (id: string) => void;
   onSelectTopic: (topic: CurriculumTopic) => void;
+  onStartTimer?: (topicId: string) => void;
   onApiError: (msg: string | null) => void;
   pdfStats?: SyncedPdfBridgeData | null;
   onOpenPdfTab?: () => void;
@@ -86,6 +87,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
   onAddTestRecord,
   onDeleteTestRecord,
   onSelectTopic,
+  onStartTimer,
   onApiError,
   pdfStats,
   onOpenPdfTab,
@@ -294,6 +296,35 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
     });
   }, [visibleSubjects, visibleTopics, progressMap, logs, testRecords]);
 
+  const readinessScore = useMemo(() => {
+    const totalDone = subjectAnalytics.reduce((a, b) => a + b.completed, 0);
+    const totalTopics = Math.max(1, visibleTopics.length);
+    const topicPart = (totalDone / totalTopics) * 60;
+    const avgAcc =
+      testRecords.length > 0
+        ? testRecords.reduce((acc, r) => {
+            const tot = r.correct + r.wrong + r.blank;
+            return acc + (tot > 0 ? (r.correct / tot) * 100 : 0);
+          }, 0) / testRecords.length
+        : 65;
+    return Math.min(
+      100,
+      Math.round(topicPart + (testRecords.length > 0 ? (avgAcc / 100) * 40 : Math.min(20, topicPart * 0.5)))
+    );
+  }, [subjectAnalytics, visibleTopics.length, testRecords]);
+
+  const careGaps = useMemo(
+    () =>
+      getWeakAndWeeklyReviewQueue(
+        curriculum,
+        progressMap,
+        testRecords,
+        getTodayISO(),
+        settings.oabtEnabled
+      ).slice(0, 5),
+    [curriculum, progressMap, testRecords, settings.oabtEnabled]
+  );
+
   const previewCorrect = Math.max(0, Number(correct) || 0);
   const previewWrong = Math.max(0, Number(wrong) || 0);
   const previewBlank = Math.max(0, Number(blank) || 0);
@@ -423,58 +454,215 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
         )}
       </header>
 
-      {/* Single Flat 4-Column Hairline KPI Strip (Zero Nested Cards) */}
-      <section
-        aria-label="Performans özeti"
-        className="coach-card grid grid-cols-2 divide-x divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-4 sm:divide-y-0"
-      >
-        <div className="px-4 py-3">
-          <div className="text-[11px] font-medium text-[var(--muted)]">Çözülen Test</div>
-          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
-            {testRecords.length}
+      {/* ELERA REPORTS TOP 3-CARD ROW (Frame 025: Radial Gauge + Benchmark Bars + Summary) */}
+      <div className="grid min-w-0 gap-5 lg:grid-cols-12">
+        {/* Card 1: Radial Arc Readiness Score Gauge (X of 100) */}
+        <section className="coach-card flex flex-col items-center justify-between p-5 text-center lg:col-span-4">
+          <div className="w-full text-left text-xs font-semibold text-[var(--ink)]">
+            Sınav Hazırlık Skoru
           </div>
-        </div>
-        <div className="px-4 py-3">
-          <div className="text-[11px] font-medium text-[var(--muted)]">Haftalık Odak</div>
-          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--sage)]">
-            {formatDuration(weekSeconds)}
-          </div>
-        </div>
-        <div className="px-4 py-3">
-          <div className="text-[11px] font-medium text-[var(--muted)]">PDF Kaynak · Test</div>
-          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
-            {displayedPdfSummary
-              ? `${displayedPdfSummary.activePdfCount} · ${displayedPdfSummary.totalAttempts}`
-              : '0 · 0'}
-          </div>
-        </div>
-        <div className="px-4 py-3">
-          <div className="text-[11px] font-medium text-[var(--muted)]">Oturum Kaydı</div>
-          <div className="font-mono-tech tabular-nums mt-1 text-xl font-semibold text-[var(--ink)]">
-            {logs.length}
-          </div>
-        </div>
-      </section>
 
-      {/* Compact Recent PDF Test Sync Strip (only when PDF attempts exist) */}
-      {displayedPdfSummary && displayedPdfSummary.recentAttempts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold text-[var(--muted)]">Son PDF Testleri:</span>
-          {displayedPdfSummary.recentAttempts.slice(0, 4).map((att) => (
-            <span
-              key={att.id}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--card)] px-2.5 py-1 text-[11px] text-[var(--ink)]"
-            >
-              <span className="max-w-[160px] truncate font-medium">
-                {att.subject} · {att.testTitle}
+          <div className="relative my-3 flex h-32 w-44 items-center justify-center">
+            <svg viewBox="0 0 160 110" className="h-full w-full overflow-visible" aria-hidden="true">
+              <path
+                d="M 22 92 A 62 62 0 1 1 138 92"
+                fill="none"
+                stroke="var(--bg)"
+                strokeWidth="12"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 22 92 A 62 62 0 1 1 138 92"
+                fill="none"
+                stroke="var(--lime)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                pathLength={100}
+                strokeDasharray="100"
+                strokeDashoffset={Math.max(0, 100 - readinessScore)}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center pt-4">
+              <span className="font-mono-tech tabular-nums text-3xl font-bold text-[var(--ink)]">
+                {readinessScore}
               </span>
-              <span className="font-mono-tech tabular-nums font-semibold text-[var(--sage)]">
-                {att.net} net
-              </span>
-            </span>
-          ))}
-        </div>
+              <span className="text-[11px] text-[var(--muted)]">100 üzerinden</span>
+            </div>
+          </div>
+
+          <div className="grid w-full grid-cols-2 divide-x divide-[var(--line)] border-t border-[var(--line)] pt-2.5 text-xs">
+            <div>
+              <div className="text-[10px] text-[var(--muted)]">Haftalık Odak</div>
+              <div className="font-mono-tech tabular-nums font-semibold text-[var(--sage)]">
+                {formatDuration(weekSeconds)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] text-[var(--muted)]">Çözülen Test</div>
+              <div className="font-mono-tech tabular-nums font-semibold text-[var(--ink)]">
+                {testRecords.length} test
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Card 2: Elera Quality Measures Horizontal Benchmark Bars (%70 Target Tick) */}
+        <section className="coach-card flex flex-col justify-between p-5 lg:col-span-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold text-[var(--ink)]">
+              Ders Bazlı Hedef Kıyaslaması
+            </h3>
+            <span className="text-[10px] text-[var(--muted)]">Dikey çizgi = %70 hedefi</span>
+          </div>
+
+          <div className="mt-3 space-y-2.5">
+            {subjectAnalytics.slice(0, 4).map((s) => {
+              const score = s.testAccuracy ?? s.percent;
+              const isAbove = score >= 70;
+              return (
+                <div key={s.subject.id} className="grid grid-cols-12 items-center gap-2 text-xs">
+                  <span className="col-span-5 truncate font-medium text-[var(--ink)]">
+                    {s.subject.name.split('(')[0].trim()}
+                  </span>
+                  <div className="col-span-5 relative h-2 rounded-full bg-[var(--bg)]">
+                    <div
+                      className={`h-full rounded-full ${
+                        isAbove ? 'bg-[var(--lime)]' : 'bg-[var(--amber)]'
+                      }`}
+                      style={{ width: `${Math.max(4, Math.min(100, score))}%` }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-[-3px] bottom-[-3px] w-[2px] bg-[var(--ink)]"
+                      style={{ left: '70%' }}
+                    />
+                  </div>
+                  <div className="col-span-2 text-right">
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                        isAbove
+                          ? 'bg-[var(--lime-soft)] text-[var(--sage-ink)]'
+                          : 'bg-[var(--danger-soft)] text-[var(--danger)]'
+                      }`}
+                    >
+                      {isAbove ? 'İyi' : 'Geliştir'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Card 3: PDF & Live Summary */}
+        <section className="coach-card flex flex-col justify-between p-5 lg:col-span-3">
+          <div>
+            <h3 className="text-xs font-semibold text-[var(--ink)]">Soru &amp; PDF Senkronu</h3>
+            <div className="mt-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--muted)]">Aktif PDF Kaynak</span>
+                <span className="font-mono-tech tabular-nums font-semibold text-[var(--ink)]">
+                  {displayedPdfSummary?.activePdfCount ?? 0}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--muted)]">PDF Test Denemesi</span>
+                <span className="font-mono-tech tabular-nums font-semibold text-[var(--sage)]">
+                  {displayedPdfSummary?.totalAttempts ?? 0}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--muted)]">Toplam Oturum</span>
+                <span className="font-mono-tech tabular-nums font-semibold text-[var(--ink)]">
+                  {logs.length}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 text-[11px] text-[var(--muted)]">
+            {displayedPdfSummary && displayedPdfSummary.recentAttempts[0] ? (
+              <>
+                Son PDF: <strong className="text-[var(--ink)]">{displayedPdfSummary.recentAttempts[0].testTitle}</strong> ({displayedPdfSummary.recentAttempts[0].net} net)
+              </>
+            ) : (
+              'ÇalışmaDefteri PDF testlerin buraya otomatik aktarılır.'
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* ELERA CARE GAPS TABLE ("Kapatabileceğin Eksikler" — Frame 025) */}
+      {careGaps.length > 0 && (
+        <section className="coach-card overflow-hidden p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--ink)]">
+                Kapatabileceğin Eksikler ({careGaps.length})
+              </h3>
+              <p className="text-xs text-[var(--muted)]">
+                Düşük test başarısı veya tekrar zamanı nedeniyle puana en hızlı etki edecek konular.
+              </p>
+            </div>
+            {onStartTimer && careGaps[0] && (
+              <button
+                type="button"
+                onClick={() => onStartTimer(careGaps[0].topic.id)}
+                className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                En Öncelikliyi Başlat
+              </button>
+            )}
+          </div>
+
+          <div className="mt-3 divide-y divide-[var(--line)]">
+            {careGaps.map((gap) => (
+              <div key={gap.topic.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onSelectTopic(gap.topic)}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <div className="truncate font-semibold text-[var(--ink)] hover:text-[var(--accent)]">
+                    {gap.topic.title}
+                  </div>
+                  <div className="truncate text-[11px] text-[var(--muted)]">
+                    {gap.subjectName.split('(')[0].trim()} · {gap.reasonLabel}
+                  </div>
+                </button>
+                <div className="flex items-center gap-2">
+                  {gap.accuracy !== null && (
+                    <span className="font-mono-tech tabular-nums rounded-md bg-[var(--danger-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--danger)]">
+                      %{gap.accuracy}
+                    </span>
+                  )}
+                  {onStartTimer && (
+                    <button
+                      type="button"
+                      onClick={() => onStartTimer(gap.topic.id)}
+                      className="btn-lime px-2.5 py-1 text-[11px]"
+                    >
+                      Odaklan
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
+
+      {/* Elera Mint Coach Takeaway Banner */}
+      <div className="elera-mint-banner flex items-center gap-2.5 px-4 py-3 text-xs text-[var(--ink)]">
+        <Sparkles className="h-4 w-4 shrink-0 text-[var(--sage)]" aria-hidden="true" />
+        <span>
+          <strong>Koç Notu:</strong>{' '}
+          {careGaps[0]
+            ? `En yüksek puan getirisi "${careGaps[0].topic.title}" konusunda (${careGaps[0].reasonLabel}). Kısa bir 30 dk tekrar skoru doğrudan yukarı çeker.`
+            : 'Tüm tekrar ve zayıf konu kuyruğun temiz — düzenli deneme çözmeye devam edebilirsin.'}
+        </span>
+      </div>
 
       {/* Minimalist Recharts Test Progression Chart */}
       <TestTrendChart

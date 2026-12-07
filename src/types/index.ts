@@ -12,10 +12,11 @@ export type ThemeMode = 'light' | 'dark';
 
 export type NavTab =
   | 'dashboard'
-  | 'curriculum'
   | 'planner'
+  | 'curriculum'
   | 'pdf'
   | 'journal'
+  | 'ai_coach'
   | 'settings';
 
 export type TimerMode = 'stopwatch' | 'pomodoro';

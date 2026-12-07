@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
-  CalendarDays,
-  ListTodo,
-  LineChart,
-  Settings,
   BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  LineChart,
+  ListTodo,
+  Settings,
+  Sparkles,
 } from 'lucide-react';
 import { NavTab } from './types';
 import { useAppStore } from './hooks/useAppStore';
-import { TopNav } from './components/TopNav';
+import { Sidebar } from './components/Sidebar';
+import { TopUtilityBar } from './components/TopUtilityBar';
+import { FloatingFocusDock } from './components/FloatingFocusDock';
 import { FocusStudioModal } from './components/FocusStudioModal';
 import { TopicDetailDrawer } from './components/TopicDetailDrawer';
 import { AiCoachDrawer } from './components/AiCoachDrawer';
+import { AiCoachSurface } from './components/AiCoachSurface';
 import { DashboardPage } from './pages/DashboardPage';
 import { TopicPoolPage } from './pages/TopicPoolPage';
 import { WeeklyPlannerPage } from './pages/WeeklyPlannerPage';
@@ -22,7 +26,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PdfWorkspace } from './pdf/PdfWorkspace';
 import { db as pdfDb } from './pdf/db/database';
 import type { PdfMeta, StudyTest, TestAttempt } from './pdf/types/models';
-import { addDaysISO, daysUntil, getTodayISO } from './utils/dateUtils';
+import { addDaysISO, daysUntil, formatTurkishDateLong, getMondayOfWeekISO, getTodayISO } from './utils/dateUtils';
 import { calculateExamStats } from './utils/progressStats';
 
 const UNIFIED_SYNCED_ATTEMPTS_KEY = 'etodos_unified_synced_attempts_v1';
@@ -43,6 +47,8 @@ export function App() {
   const store = useAppStore();
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [aiCoachOpen, setAiCoachOpen] = useState(false);
   const [focusStudioOpen, setFocusStudioOpen] = useState(false);
   const [pdfFullscreen, setPdfFullscreen] = useState(false);
@@ -71,6 +77,7 @@ export function App() {
     : null;
 
   const todayISO = getTodayISO();
+  const currentWeekStart = getMondayOfWeekISO();
 
   const stats = useMemo(
     () =>
@@ -89,6 +96,20 @@ export function App() {
       ).length,
     [store.userState.weeklyPlans, todayISO]
   );
+
+  const weekPlanCount = useMemo(
+    () => store.userState.weeklyPlans.filter((p) => p.weekStart === currentWeekStart).length,
+    [store.userState.weeklyPlans, currentWeekStart]
+  );
+
+  const totalVisibleTopics = useMemo(() => {
+    const visibleSubjectIds = new Set(
+      store.curriculum.subjects
+        .filter((s) => store.userState.settings.oabtEnabled || !s.isOabt)
+        .map((s) => s.id)
+    );
+    return store.curriculum.topics.filter((t) => visibleSubjectIds.has(t.subjectId)).length;
+  }, [store.curriculum, store.userState.settings.oabtEnabled]);
 
   const todayStudiedSeconds = useMemo(() => {
     const logged = store.userState.logs
@@ -119,7 +140,6 @@ export function App() {
   const handleLaunchTimer = (topicId: string) => {
     store.startTimer(topicId);
     setSelectedTopicId(null);
-    setFocusStudioOpen(true);
   };
 
   const handlePdfDataSync = useCallback(
@@ -276,10 +296,29 @@ export function App() {
 
   const isFullscreenPdfReader = activeTab === 'pdf' && pdfFullscreen;
 
+  const topBarTitle = useMemo(() => {
+    switch (activeTab) {
+      case 'dashboard':
+        return formatTurkishDateLong(todayISO);
+      case 'planner':
+        return 'Haftalık Akış';
+      case 'ai_coach':
+        return 'Koçum AI';
+      case 'curriculum':
+        return 'Yol Haritası';
+      case 'pdf':
+        return 'Soru & PDF';
+      case 'journal':
+        return 'Performans Raporları';
+      case 'settings':
+        return 'Koç Ayarları';
+    }
+  }, [activeTab, todayISO]);
+
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--surface)] text-[var(--ink)]">
+    <div className="flex min-h-screen bg-[var(--surface)] text-[var(--ink)]">
       {!isFullscreenPdfReader && (
-        <TopNav
+        <Sidebar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           theme={store.userState.settings.theme}
@@ -288,146 +327,201 @@ export function App() {
               theme: store.userState.settings.theme === 'dark' ? 'light' : 'dark',
             })
           }
-          onOpenAiCoach={() => setAiCoachOpen(true)}
-          onOpenFocusStudio={() => setFocusStudioOpen(true)}
-          activeTimerTitle={activeTimerTopic?.title ?? null}
-          activeTimerSeconds={store.getElapsedTimerSeconds()}
-          isTimerRunning={store.userState.timer.isRunning}
           todayPendingCount={todayPendingCount}
+          weekPlanCount={weekPlanCount}
+          completedTopicsCount={stats.totalCompleted}
+          totalTopicsCount={totalVisibleTopics}
+          testRecordsCount={store.userState.testRecords.length}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
         />
       )}
 
-      <main
-        className={
-          isFullscreenPdfReader
-            ? 'min-w-0 flex-1'
-            : 'mx-auto w-full max-w-[1140px] min-w-0 flex-1 px-4 pt-6 pb-24 sm:px-6 sm:pt-8 lg:pb-12'
-        }
-      >
-        {activeTab === 'dashboard' && (
-          <DashboardPage
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!isFullscreenPdfReader && (
+          <TopUtilityBar
+            activeTab={activeTab}
+            title={topBarTitle}
             curriculum={store.curriculum}
-            progressMap={store.userState.progress}
-            logs={store.userState.logs}
-            testRecords={store.userState.testRecords}
-            weeklyPlans={store.userState.weeklyPlans}
-            settings={store.userState.settings}
+            oabtEnabled={store.userState.settings.oabtEnabled}
             alesDays={alesDays}
             agsDays={agsDays}
-            alesPercent={stats.alesPercent}
-            agsPercent={stats.agsWeightedPercent}
-            timer={store.userState.timer}
-            elapsedSeconds={store.getElapsedTimerSeconds()}
-            onSetTimerMode={store.setTimerMode}
-            onSetPomodoroPreset={store.setPomodoroPreset}
-            onSwitchPomodoroPhase={store.switchPomodoroPhase}
-            onStartTimer={store.startTimer}
-            onPauseTimer={store.pauseTimer}
-            onResumeTimer={store.resumeTimer}
-            onAddTimerLap={store.addTimerLap}
-            onFinishTimer={store.finishTimer}
-            onDiscardTimer={store.discardTimer}
-            onOpenFocusStudio={() => setFocusStudioOpen(true)}
-            onAddPlanItem={store.addWeeklyPlanItem}
-            onUpdatePlanItem={store.updateWeeklyPlanItem}
-            onMovePlanItemNextDay={store.movePlanItemToNextDay}
-            onDeletePlanItem={store.deleteWeeklyPlanItem}
-            onTogglePlanCompleted={(id, completed) =>
-              store.updateWeeklyPlanItem(id, { completed })
-            }
-            onToggleEndOfDayReview={store.toggleEndOfDayReview}
-            onToggleWeeklyReview={store.toggleTopicReview}
-            onSelectTopic={(t) => setSelectedTopicId(t.id)}
-            onNavigateTab={setActiveTab}
-            onApiError={(msg) => store.updateSettings({ lastApiError: msg })}
+            activeTimerTitle={activeTimerTopic?.title ?? null}
+            activeTimerSeconds={store.getElapsedTimerSeconds()}
+            isTimerRunning={store.userState.timer.isRunning}
+            onSelectTab={setActiveTab}
+            onSelectTopic={(id) => setSelectedTopicId(id)}
+            onStartQuickFocus={() => setFocusStudioOpen(true)}
+            onOpenAiDrawer={() => setAiCoachOpen(true)}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
           />
         )}
 
-        {activeTab === 'curriculum' && (
-          <TopicPoolPage
-            curriculum={store.curriculum}
-            progressMap={store.userState.progress}
-            testRecords={store.userState.testRecords}
-            settings={store.userState.settings}
-            onSelectTopic={(t) => setSelectedTopicId(t.id)}
-            onCycleTopicStatus={store.cycleTopicStatus}
-            onStartTimer={handleLaunchTimer}
-            onUpdateSettings={store.updateSettings}
-            onAddSubject={store.addSubject}
-            onUpdateSubject={store.updateSubject}
-            onDeleteSubject={store.deleteSubject}
-            onAddTopic={store.addTopic}
-            onUpdateTopic={store.updateTopic}
-            onMoveTopic={store.moveTopic}
-            onDeleteTopic={store.deleteTopic}
-          />
-        )}
+        <main
+          className={
+            isFullscreenPdfReader
+              ? 'min-w-0 flex-1'
+              : 'mx-auto w-full max-w-[1260px] min-w-0 flex-1 px-4 pt-5 pb-36 sm:px-6 lg:px-8 lg:pt-6 lg:pb-24'
+          }
+        >
+          {activeTab === 'dashboard' && (
+            <DashboardPage
+              curriculum={store.curriculum}
+              progressMap={store.userState.progress}
+              logs={store.userState.logs}
+              testRecords={store.userState.testRecords}
+              weeklyPlans={store.userState.weeklyPlans}
+              settings={store.userState.settings}
+              alesDays={alesDays}
+              agsDays={agsDays}
+              alesPercent={stats.alesPercent}
+              agsPercent={stats.agsWeightedPercent}
+              timer={store.userState.timer}
+              elapsedSeconds={store.getElapsedTimerSeconds()}
+              onStartTimer={handleLaunchTimer}
+              onAddPlanItem={store.addWeeklyPlanItem}
+              onUpdatePlanItem={store.updateWeeklyPlanItem}
+              onMovePlanItemNextDay={store.movePlanItemToNextDay}
+              onDeletePlanItem={store.deleteWeeklyPlanItem}
+              onTogglePlanCompleted={(id, completed) =>
+                store.updateWeeklyPlanItem(id, { completed })
+              }
+              onToggleEndOfDayReview={store.toggleEndOfDayReview}
+              onToggleWeeklyReview={store.toggleTopicReview}
+              onSelectTopic={(t) => setSelectedTopicId(t.id)}
+              onNavigateTab={setActiveTab}
+              onApiError={(msg) => store.updateSettings({ lastApiError: msg })}
+            />
+          )}
 
-        {activeTab === 'planner' && (
-          <WeeklyPlannerPage
-            curriculum={store.curriculum}
-            progressMap={store.userState.progress}
-            logs={store.userState.logs}
-            testRecords={store.userState.testRecords}
-            weeklyPlans={store.userState.weeklyPlans}
-            weeklyDayConfigs={store.userState.weeklyDayConfigs}
-            recentActivities={store.recentActivities}
-            timer={store.userState.timer}
-            elapsedTimerSeconds={store.getElapsedTimerSeconds()}
-            settings={store.userState.settings}
-            onAddPlanItem={store.addWeeklyPlanItem}
-            onAddPlanBatch={store.addWeeklyPlanBatch}
-            onUpdatePlanItem={store.updateWeeklyPlanItem}
-            onMovePlanItemNextDay={store.movePlanItemToNextDay}
-            onDeletePlanItem={store.deleteWeeklyPlanItem}
-            onSetDayConfig={store.setWeeklyDayConfig}
-            onStartTimer={handleLaunchTimer}
-            onSelectTopic={(t) => setSelectedTopicId(t.id)}
-            onApiError={(msg) => store.updateSettings({ lastApiError: msg })}
-          />
-        )}
+          {activeTab === 'ai_coach' && (
+            <AiCoachSurface
+              variant="page"
+              curriculum={store.curriculum}
+              progressMap={store.userState.progress}
+              logs={store.userState.logs}
+              testRecords={store.userState.testRecords}
+              weeklyPlans={store.userState.weeklyPlans}
+              onAddPlanBatch={store.addWeeklyPlanBatch}
+              weeklyDayConfigs={store.userState.weeklyDayConfigs}
+              recentActivities={store.recentActivities}
+              timer={store.userState.timer}
+              elapsedTimerSeconds={store.getElapsedTimerSeconds()}
+              settings={store.userState.settings}
+              onApiError={(msg) => store.updateSettings({ lastApiError: msg })}
+            />
+          )}
 
-        {activeTab === 'pdf' && (
-          <PdfWorkspace
-            theme={store.userState.settings.theme}
-            onChangeTheme={(nextTheme) => store.updateSettings({ theme: nextTheme })}
-            onReaderFullscreenChange={setPdfFullscreen}
-            onPdfDataSync={handlePdfDataSync}
-            kokpitTodayPlans={todayPlansForPdf}
-            onNavigateToKokpitJournal={() => setActiveTab('journal')}
-          />
-        )}
+          {activeTab === 'curriculum' && (
+            <TopicPoolPage
+              curriculum={store.curriculum}
+              progressMap={store.userState.progress}
+              testRecords={store.userState.testRecords}
+              settings={store.userState.settings}
+              onSelectTopic={(t) => setSelectedTopicId(t.id)}
+              onCycleTopicStatus={store.cycleTopicStatus}
+              onStartTimer={handleLaunchTimer}
+              onUpdateSettings={store.updateSettings}
+              onAddSubject={store.addSubject}
+              onUpdateSubject={store.updateSubject}
+              onDeleteSubject={store.deleteSubject}
+              onAddTopic={store.addTopic}
+              onUpdateTopic={store.updateTopic}
+              onMoveTopic={store.moveTopic}
+              onDeleteTopic={store.deleteTopic}
+            />
+          )}
 
-        {activeTab === 'journal' && (
-          <JournalAnalyticsPage
-            curriculum={store.curriculum}
-            progressMap={store.userState.progress}
-            logs={store.userState.logs}
-            testRecords={store.userState.testRecords}
-            settings={store.userState.settings}
-            onAddLog={store.addStudyLog}
-            onUpdateLog={store.updateStudyLog}
-            onDeleteLog={store.deleteStudyLog}
-            onAddTestRecord={store.addTopicTestRecord}
-            onDeleteTestRecord={store.deleteTopicTestRecord}
-            onSelectTopic={(t) => setSelectedTopicId(t.id)}
-            onApiError={(msg) => store.updateSettings({ lastApiError: msg })}
-            pdfStats={pdfLiveSummary}
-            onOpenPdfTab={() => setActiveTab('pdf')}
-          />
-        )}
+          {activeTab === 'planner' && (
+            <WeeklyPlannerPage
+              curriculum={store.curriculum}
+              progressMap={store.userState.progress}
+              logs={store.userState.logs}
+              testRecords={store.userState.testRecords}
+              weeklyPlans={store.userState.weeklyPlans}
+              weeklyDayConfigs={store.userState.weeklyDayConfigs}
+              recentActivities={store.recentActivities}
+              timer={store.userState.timer}
+              elapsedTimerSeconds={store.getElapsedTimerSeconds()}
+              settings={store.userState.settings}
+              onAddPlanItem={store.addWeeklyPlanItem}
+              onAddPlanBatch={store.addWeeklyPlanBatch}
+              onUpdatePlanItem={store.updateWeeklyPlanItem}
+              onMovePlanItemNextDay={store.movePlanItemToNextDay}
+              onDeletePlanItem={store.deleteWeeklyPlanItem}
+              onSetDayConfig={store.setWeeklyDayConfig}
+              onStartTimer={handleLaunchTimer}
+              onSelectTopic={(t) => setSelectedTopicId(t.id)}
+              onApiError={(msg) => store.updateSettings({ lastApiError: msg })}
+            />
+          )}
 
-        {activeTab === 'settings' && (
-          <SettingsPage
-            curriculum={store.curriculum}
-            userState={store.userState}
-            onUpdateSettings={store.updateSettings}
-            onRestoreBackup={store.restoreBackup}
-            onResetCurriculum={store.resetCurriculumToDefault}
-            onClearUserData={store.clearAllUserData}
-          />
-        )}
-      </main>
+          {activeTab === 'pdf' && (
+            <PdfWorkspace
+              theme={store.userState.settings.theme}
+              onChangeTheme={(nextTheme) => store.updateSettings({ theme: nextTheme })}
+              onReaderFullscreenChange={setPdfFullscreen}
+              onPdfDataSync={handlePdfDataSync}
+              kokpitTodayPlans={todayPlansForPdf}
+              onNavigateToKokpitJournal={() => setActiveTab('journal')}
+            />
+          )}
+
+          {activeTab === 'journal' && (
+            <JournalAnalyticsPage
+              curriculum={store.curriculum}
+              progressMap={store.userState.progress}
+              logs={store.userState.logs}
+              testRecords={store.userState.testRecords}
+              settings={store.userState.settings}
+              onAddLog={store.addStudyLog}
+              onUpdateLog={store.updateStudyLog}
+              onDeleteLog={store.deleteStudyLog}
+              onAddTestRecord={store.addTopicTestRecord}
+              onDeleteTestRecord={store.deleteTopicTestRecord}
+              onSelectTopic={(t) => setSelectedTopicId(t.id)}
+              onStartTimer={handleLaunchTimer}
+              onApiError={(msg) => store.updateSettings({ lastApiError: msg })}
+              pdfStats={pdfLiveSummary}
+              onOpenPdfTab={() => setActiveTab('pdf')}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsPage
+              curriculum={store.curriculum}
+              userState={store.userState}
+              onUpdateSettings={store.updateSettings}
+              onRestoreBackup={store.restoreBackup}
+              onResetCurriculum={store.resetCurriculumToDefault}
+              onClearUserData={store.clearAllUserData}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Meyalab Morphing Floating Bottom Focus Dock */}
+      {!isFullscreenPdfReader && activeTab !== 'ai_coach' && (
+        <FloatingFocusDock
+          curriculum={store.curriculum}
+          progressMap={store.userState.progress}
+          oabtEnabled={store.userState.settings.oabtEnabled}
+          timer={store.userState.timer}
+          elapsedSeconds={store.getElapsedTimerSeconds()}
+          onSetMode={store.setTimerMode}
+          onSetPomodoroPreset={store.setPomodoroPreset}
+          onSwitchPomodoroPhase={store.switchPomodoroPhase}
+          onStartTimer={store.startTimer}
+          onPauseTimer={store.pauseTimer}
+          onResumeTimer={store.resumeTimer}
+          onAddLap={store.addTimerLap}
+          onFinishTimer={store.finishTimer}
+          onDiscardTimer={store.discardTimer}
+          onOpen3DStudio={() => setFocusStudioOpen(true)}
+        />
+      )}
 
       {/* On-Demand 3D Owl Focus Studio Modal */}
       <FocusStudioModal
@@ -501,12 +595,12 @@ export function App() {
           <div className="mx-auto grid max-w-lg grid-cols-6 px-1 pt-1.5">
             {(
               [
-                { id: 'dashboard', label: 'Bugün', icon: CheckCircle2, badge: todayPendingCount },
+                { id: 'dashboard', label: 'Genel', icon: CheckCircle2, badge: todayPendingCount },
                 { id: 'planner', label: 'Plan', icon: CalendarDays, badge: 0 },
-                { id: 'curriculum', label: 'Müfredat', icon: ListTodo, badge: 0 },
+                { id: 'ai_coach', label: 'Koç AI', icon: Sparkles, badge: 0 },
+                { id: 'curriculum', label: 'Yol', icon: ListTodo, badge: 0 },
                 { id: 'pdf', label: 'PDF', icon: BookOpen, badge: 0 },
                 { id: 'journal', label: 'Analiz', icon: LineChart, badge: 0 },
-                { id: 'settings', label: 'Ayarlar', icon: Settings, badge: 0 },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -523,20 +617,23 @@ export function App() {
                 >
                   <span
                     className={`flex h-7 w-10 items-center justify-center rounded-lg transition-colors duration-150 ${
-                      active ? 'bg-[var(--bg)] text-[var(--ink)]' : ''
+                      active ? 'bg-[var(--lime)] text-[var(--lime-ink)]' : ''
                     }`}
                   >
                     <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
                   <span className="truncate">{item.label}</span>
                   {item.badge > 0 && (
-                    <span className="font-mono-tech tabular-nums absolute top-1 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[9px] font-bold text-white">
+                    <span className="font-mono-tech tabular-nums absolute top-1 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--lime)] px-1 text-[9px] font-bold text-[var(--lime-ink)]">
                       {item.badge}
                     </span>
                   )}
                 </button>
               );
             })}
+            <span className="sr-only">
+              <Settings className="h-4 w-4" />
+            </span>
           </div>
         </nav>
       )}

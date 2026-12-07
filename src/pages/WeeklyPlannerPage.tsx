@@ -304,7 +304,7 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-[28px] leading-tight font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
-            Haftalık Plan
+            Haftalık Akış
           </h2>
           <p className="mt-1 text-xs text-[var(--muted)] sm:text-[13px]">
             Önce Aşama 1 Ortak konular, ardından alan dersleri sırasıyla planlanır.
@@ -312,12 +312,12 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-lg border border-[var(--line)] bg-[var(--card)] px-1 py-0.5">
+          <div className="flex items-center rounded-full border border-[var(--line)] bg-[var(--card)] px-1.5 py-0.5">
             <button
               type="button"
               onClick={() => shiftWeek(-7)}
               aria-label="Önceki hafta"
-              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -328,7 +328,7 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
               type="button"
               onClick={() => shiftWeek(7)}
               aria-label="Sonraki hafta"
-              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              className="btn-tactile flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -336,24 +336,40 @@ export const WeeklyPlannerPage: React.FC<WeeklyPlannerPageProps> = ({
 
           <button
             type="button"
-            onClick={handlePriorityAutoFill}
-            className="btn-tactile inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--hover)] whitespace-nowrap shrink-0"
-          >
-            <Wand2 className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-            Önceliğe Göre Doldur
-          </button>
-
-          <button
-            type="button"
             onClick={handleGenerateAiPlan}
             disabled={aiLoading}
-            className="btn-primary inline-flex min-h-[36px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="btn-beam h-9 gap-1.5 px-4 text-xs font-semibold disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             {aiLoading ? 'Hazırlanıyor...' : 'AI Plan Öner'}
           </button>
         </div>
       </header>
+
+      {/* Elera Mint Smart Recommendation Strip (Frame 013) */}
+      <div className="elera-mint-banner flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5 text-xs">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--lime)] text-[var(--lime-ink)]">
+            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="font-semibold text-[var(--ink)]">
+              Öncelik Motoru Hazır · Günlük Hedef {settings.dailyTargetMinutes} dk
+            </div>
+            <div className="truncate text-[11px] text-[var(--muted)]">
+              Açık günlere Aşama 1 Ortak konular ve tekrar süresi gelen başlıklar otomatik yerleştirilir.
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handlePriorityAutoFill}
+          className="btn-lime inline-flex h-8 items-center gap-1.5 px-3.5 text-xs whitespace-nowrap shrink-0"
+        >
+          <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+          Önceliğe Göre Doldur
+        </button>
+      </div>
 
       {quickFillMsg && (
         <div className="rounded-xl border border-[var(--sage)]/30 bg-[var(--sage-soft)] px-4 py-2.5 text-xs font-medium text-[var(--sage-ink)]">

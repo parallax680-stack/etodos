@@ -1,0 +1,934 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowUp,
+  Bot,
+  CalendarCheck2,
+  CalendarDays,
+  ChevronUp,
+  ClipboardCheck,
+  CornerDownRight,
+  Database,
+  Eye,
+  Plus,
+  Send,
+  Sparkles,
+  Target,
+  Trash2,
+  TrendingUp,
+  X,
+} from 'lucide-react';
+import {
+  ActiveTimerState,
+  ActivityEvent,
+  AppSettings,
+  CurriculumData,
+  CurriculumTopic,
+  StudyLogEntry,
+  TopicProgress,
+  TopicTestRecord,
+  WeeklyDayConfig,
+  WeeklyPlanItem,
+} from '../types';
+import { askStudyCoach, CoachHistoryMessage } from '../services/geminiService';
+import { calculateExamStats, isTopicCompleted } from '../utils/progressStats';
+import {
+  getPhaseProgressList,
+  getWeakAndWeeklyReviewQueue,
+} from '../utils/priorityEngine';
+import {
+  TURKISH_WEEKDAYS,
+  addDaysISO,
+  daysUntil,
+  formatDuration,
+  formatTurkishDate,
+  getMondayOfWeekISO,
+  getTodayISO,
+} from '../utils/dateUtils';
+import { buildFullCockpitContext } from '../utils/aiContextBuilder';
+import {
+  buildContextualCoachSuggestions,
+  parseCoachReplyWithSuggestions,
+} from '../utils/coachSuggestions';
+import { MarkdownView } from './MarkdownView';
+
+export interface AiCoachSharedProps {
+  curriculum: CurriculumData;
+  progressMap: Record<string, TopicProgress>;
+  logs: StudyLogEntry[];
+  testRecords: TopicTestRecord[];
+  weeklyPlans: WeeklyPlanItem[];
+  weeklyDayConfigs: Record<string, WeeklyDayConfig>;
+  recentActivities: ActivityEvent[];
+  timer: ActiveTimerState;
+  elapsedTimerSeconds: number;
+  settings: AppSettings;
+  onAddPlanBatch?: (items: Array<Omit<WeeklyPlanItem, 'id' | 'createdAt'>>) => void;
+  onApiError: (msg: string | null) => void;
+}
+
+interface AiCoachSurfaceProps extends AiCoachSharedProps {
+  variant: 'page' | 'drawer';
+  onClose?: () => void;
+}
+
+interface ChatMsg extends CoachHistoryMessage {
+  id: string;
+  suggestions?: string[];
+  pendingPlanBatch?: Array<Omit<WeeklyPlanItem, 'id' | 'createdAt'>>;
+  pendingPlanLabels?: string[];
+  calendarStatus?: 'pending' | 'approved' | 'dismissed';
+  calendarWarning?: string;
+}
+
+interface RawCalendarAction {
+  date?: string;
+  dayIndex?: number;
+  topicTitle?: string;
+  plannedMinutes?: number;
+  note?: string;
+}
+
+function normalizeTr(text: string): string {
+  return text
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ı/g, 'i')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .trim();
+}
+
+function resolveTopicMatch(
+  rawTitle: string,
+  topics: CurriculumTopic[]
+): CurriculumTopic | null {
+  const clean = rawTitle.trim();
+  if (!clean || topics.length === 0) return null;
+
+  const normTarget = normalizeTr(clean);
+  const exact = topics.find((t) => normalizeTr(t.title) === normTarget);
+  if (exact) return exact;
+
+  const partial = topics.find((t) => {
+    const nt = normalizeTr(t.title);
+    return nt.includes(normTarget) || normTarget.includes(nt);
+  });
+  return partial ?? null;
+}
+
+function parseDateToWeekAndDay(
+  dateStr: string | undefined,
+  fallbackDayIndex: number | undefined,
+  todayISO: string
+): { weekStart: string; dayIndex: number; label: string } {
+  if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+    const [y, m, d] = dateStr.trim().split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (!Number.isNaN(dt.getTime())) {
+      const jsDay = dt.getDay();
+      const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+      const weekStart = getMondayOfWeekISO(dt);
+      return {
+        weekStart,
+        dayIndex,
+        label: `${TURKISH_WEEKDAYS[dayIndex]} (${formatTurkishDate(dateStr.trim())})`,
+      };
+    }
+  }
+
+  const clampedDay = Math.min(6, Math.max(0, Math.round(Number(fallbackDayIndex) || 0)));
+  const weekStart = getMondayOfWeekISO(new Date(`${todayISO}T12:00:00`));
+  const resolvedISO = addDaysISO(weekStart, clampedDay);
+  return {
+    weekStart,
+    dayIndex: clampedDay,
+    label: `${TURKISH_WEEKDAYS[clampedDay]} (${formatTurkishDate(resolvedISO)})`,
+  };
+}
+
+function extractCalendarActions(
+  rawReply: string,
+  visibleTopics: CurriculumTopic[],
+  todayISO: string
+): {
+  cleanText: string;
+  batch: Array<Omit<WeeklyPlanItem, 'id' | 'createdAt'>>;
+  labels: string[];
+} {
+  const calendarRegex = /```calendar-actions\s*([\s\S]*?)```/gi;
+  const matches = [...rawReply.matchAll(calendarRegex)];
+  let cleanText = rawReply.replace(calendarRegex, '').trim();
+
+  const rawItems: RawCalendarAction[] = [];
+
+  for (const m of matches) {
+    try {
+      const parsed = JSON.parse(m[1]) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item === 'object') {
+            rawItems.push(item as RawCalendarAction);
+          }
+        }
+      }
+    } catch {
+      // ignore malformed block
+    }
+  }
+
+  if (rawItems.length === 0) {
+    const jsonFallbackRegex = /```json\s*([\s\S]*?)```/gi;
+    const jsonMatches = [...cleanText.matchAll(jsonFallbackRegex)];
+    for (const jm of jsonMatches) {
+      try {
+        const parsed = JSON.parse(jm[1]) as unknown;
+        if (
+          Array.isArray(parsed) &&
+          parsed.some(
+            (x) =>
+              x &&
+              typeof x === 'object' &&
+              'topicTitle' in x &&
+              ('date' in x || 'dayIndex' in x)
+          )
+        ) {
+          for (const item of parsed) {
+            if (item && typeof item === 'object') {
+              rawItems.push(item as RawCalendarAction);
+            }
+          }
+          cleanText = cleanText.replace(jm[0], '').trim();
+        }
+      } catch {
+        // ignore non-calendar json
+      }
+    }
+  }
+
+  const batch: Array<Omit<WeeklyPlanItem, 'id' | 'createdAt'>> = [];
+  const labels: string[] = [];
+
+  for (const item of rawItems) {
+    const matchedTopic =
+      resolveTopicMatch(item.topicTitle ?? '', visibleTopics) ?? visibleTopics[0] ?? null;
+    if (!matchedTopic) continue;
+
+    const { weekStart, dayIndex, label } = parseDateToWeekAndDay(
+      item.date,
+      item.dayIndex,
+      todayISO
+    );
+    const plannedMinutes = Math.min(240, Math.max(15, Math.round(Number(item.plannedMinutes) || 60)));
+    const noteText =
+      typeof item.note === 'string' && item.note.trim()
+        ? item.note.trim().slice(0, 140)
+        : `AI Koç${item.topicTitle && normalizeTr(item.topicTitle) !== normalizeTr(matchedTopic.title) ? ` · ${item.topicTitle.trim()}` : ''}`;
+
+    batch.push({
+      weekStart,
+      dayIndex,
+      topicId: matchedTopic.id,
+      plannedMinutes,
+      completed: false,
+      note: noteText,
+    });
+    labels.push(`${label} · ${matchedTopic.title} (${plannedMinutes} dk)`);
+  }
+
+  return { cleanText, batch, labels };
+}
+
+function getGreeting(): string {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return 'Günaydın, Şampiyon';
+  if (h >= 12 && h < 18) return 'İyi Çalışmalar';
+  return 'İyi Akşamlar';
+}
+
+const COACH_CHAT_STORAGE_KEY = 'ales_ags_kokpit_coach_chat_v1';
+
+export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
+  variant,
+  onClose,
+  curriculum,
+  progressMap,
+  logs,
+  testRecords,
+  weeklyPlans,
+  weeklyDayConfigs,
+  recentActivities,
+  timer,
+  elapsedTimerSeconds,
+  settings,
+  onAddPlanBatch,
+  onApiError,
+}) => {
+  const [messages, setMessages] = useState<ChatMsg[]>(() => {
+    try {
+      const raw = localStorage.getItem(COACH_CHAT_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as ChatMsg[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showContextPreview, setShowContextPreview] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COACH_CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-30)));
+    } catch {
+      // ignore storage quota
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, loading]);
+
+  const todayISO = getTodayISO();
+
+  const fullContext = useMemo(
+    () =>
+      buildFullCockpitContext({
+        curriculum,
+        progressMap,
+        logs,
+        testRecords,
+        weeklyPlans,
+        weeklyDayConfigs,
+        recentActivities,
+        timer,
+        elapsedTimerSeconds,
+        settings,
+        todayISO,
+      }),
+    [
+      curriculum,
+      progressMap,
+      logs,
+      testRecords,
+      weeklyPlans,
+      weeklyDayConfigs,
+      recentActivities,
+      timer,
+      elapsedTimerSeconds,
+      settings,
+      todayISO,
+    ]
+  );
+
+  const contextualStarters = useMemo(
+    () =>
+      buildContextualCoachSuggestions({
+        curriculum,
+        progressMap,
+        logs,
+        testRecords,
+        weeklyPlans,
+        recentActivities,
+        oabtEnabled: settings.oabtEnabled,
+        todayISO,
+      }),
+    [
+      curriculum,
+      progressMap,
+      logs,
+      testRecords,
+      weeklyPlans,
+      recentActivities,
+      settings.oabtEnabled,
+      todayISO,
+    ]
+  );
+
+  const tomorrowISO = addDaysISO(todayISO, 1);
+  const stats = calculateExamStats(curriculum, progressMap, settings.oabtEnabled);
+  const phases = getPhaseProgressList(curriculum, progressMap, settings.oabtEnabled);
+  const phase1Percent = phases[0]?.percent ?? 0;
+
+  const weakQueue = getWeakAndWeeklyReviewQueue(
+    curriculum,
+    progressMap,
+    testRecords,
+    todayISO,
+    settings.oabtEnabled
+  );
+  const weakTopics = weakQueue.slice(0, 10).map((w) => `${w.topic.title} (${w.reasonLabel})`);
+
+  const visibleSubjects = curriculum.subjects.filter(
+    (s) => settings.oabtEnabled || !s.isOabt
+  );
+  const visibleTopics = curriculum.topics.filter((t) =>
+    visibleSubjects.some((s) => s.id === t.subjectId)
+  );
+  const subjectBreakdown = visibleSubjects.map((subj) => {
+    const subjTopics = curriculum.topics.filter((t) => t.subjectId === subj.id);
+    const done = subjTopics.filter((t) => isTopicCompleted(progressMap[t.id])).length;
+    const sec = logs
+      .filter((l) => l.subjectId === subj.id)
+      .reduce((a, b) => a + b.durationSeconds, 0);
+    return `${subj.name}: ${done}/${subjTopics.length} konu, ${formatDuration(sec)}`;
+  });
+
+  const recentLogsSummary = logs.slice(0, 5).map(
+    (l) =>
+      `${formatTurkishDate(l.date)} · ${l.topicTitle} (${formatDuration(l.durationSeconds)}, ${l.evaluation})`
+  );
+
+  const todayPlanTopics = weeklyPlans
+    .filter((p) => addDaysISO(p.weekStart, p.dayIndex) === todayISO && !p.completed)
+    .map((p) => curriculum.topics.find((t) => t.id === p.topicId)?.title ?? '')
+    .filter(Boolean);
+
+  const tomorrowPlanTopics = weeklyPlans
+    .filter((p) => addDaysISO(p.weekStart, p.dayIndex) === tomorrowISO)
+    .map((p) => curriculum.topics.find((t) => t.id === p.topicId)?.title ?? '')
+    .filter(Boolean);
+
+  const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null;
+  const followUpSuggestions: string[] =
+    lastMessage?.role === 'assistant' && lastMessage.suggestions && lastMessage.suggestions.length > 0
+      ? lastMessage.suggestions
+      : messages.length > 0
+      ? contextualStarters.slice(0, 3)
+      : [];
+
+  const handleSend = async (questionText?: string) => {
+    const q = (questionText ?? input).trim();
+    if (!q || loading) return;
+
+    setError(null);
+    const prevHistory = messages.map(({ role, text }) => ({ role, text }));
+    const userMsg: ChatMsg = { id: `u-${Date.now()}`, role: 'user', text: q };
+    setMessages((prev) => [...prev, userMsg]);
+    if (!questionText) setInput('');
+    setLoading(true);
+
+    const freshTodayISO = getTodayISO();
+    const freshContext = buildFullCockpitContext({
+      curriculum,
+      progressMap,
+      logs,
+      testRecords,
+      weeklyPlans,
+      weeklyDayConfigs,
+      recentActivities,
+      timer,
+      elapsedTimerSeconds,
+      settings,
+      todayISO: freshTodayISO,
+    });
+
+    const res = await askStudyCoach(
+      {
+        question: q,
+        history: prevHistory,
+        alesDaysLeft: daysUntil(settings.alesDate),
+        agsDaysLeft: daysUntil(settings.agsDate),
+        alesPercent: stats.alesPercent,
+        agsWeightedPercent: stats.agsWeightedPercent,
+        phase1Percent,
+        dailyTargetMinutes: settings.dailyTargetMinutes,
+        subjectBreakdown,
+        weakTopics,
+        todayPlanTopics,
+        tomorrowPlanTopics,
+        recentLogsSummary,
+        todayISO: freshTodayISO,
+        curriculumTopics: visibleTopics.map((t) => t.title),
+        fullCockpitContext: freshContext.contextText,
+      },
+      settings.geminiModels.planner
+    );
+
+    setLoading(false);
+    if (!res.ok) {
+      setError(res.message);
+      onApiError(res.message);
+      return;
+    }
+
+    onApiError(null);
+    const calendarParsed = extractCalendarActions(res.data, visibleTopics, freshTodayISO);
+    const hasPendingPlan = calendarParsed.batch.length > 0;
+
+    const parsed = parseCoachReplyWithSuggestions(calendarParsed.cleanText);
+    const mergedSuggestions =
+      res.suggestions && res.suggestions.length > 0
+        ? res.suggestions
+        : parsed.suggestions.length > 0
+        ? parsed.suggestions
+        : contextualStarters.slice(0, 3);
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        text: parsed.replyText,
+        suggestions: mergedSuggestions,
+        pendingPlanBatch: hasPendingPlan ? calendarParsed.batch : undefined,
+        pendingPlanLabels: hasPendingPlan ? calendarParsed.labels : undefined,
+        calendarStatus: hasPendingPlan ? 'pending' : undefined,
+        calendarWarning:
+          hasPendingPlan && !onAddPlanBatch
+            ? 'Plan hazırlandı ancak takvime yazma bağlantısı eksik.'
+            : undefined,
+      },
+    ]);
+  };
+
+  const handleApprovePendingPlan = (msgId: string) => {
+    const target = messages.find((m) => m.id === msgId);
+    if (!target || target.calendarStatus !== 'pending' || !target.pendingPlanBatch?.length || !onAddPlanBatch) {
+      return;
+    }
+    onAddPlanBatch(target.pendingPlanBatch);
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId ? { ...m, calendarStatus: 'approved', calendarWarning: undefined } : m
+      )
+    );
+  };
+
+  const handleDismissPendingPlan = (msgId: string) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId ? { ...m, calendarStatus: 'dismissed' } : m
+      )
+    );
+  };
+
+  const pageStarterCards: Array<{
+    prompt: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    {
+      prompt: contextualStarters[0] ?? 'Bugün ilk hangi konuya çalışmalıyım?',
+      label: 'Bugün İlk Adım Önerisi',
+      icon: Target,
+    },
+    {
+      prompt: contextualStarters[1] ?? 'Bu hafta için öncelikli çalışma planı yap ve takvime ekle.',
+      label: 'Haftalık Plan Kur',
+      icon: CalendarDays,
+    },
+    {
+      prompt: contextualStarters[2] ?? 'Test sonuçlarıma göre en zayıf konularımı analiz et.',
+      label: 'Zayıf Konu Analizi',
+      icon: TrendingUp,
+    },
+    {
+      prompt: 'ALES/1 ve MEB-AGS için kalan süreyi ve tempomu değerlendir.',
+      label: 'Sınav Tempo Raporu',
+      icon: ClipboardCheck,
+    },
+  ];
+
+  // Shared context bar + messages renderer
+  const renderContextInspector = (
+    <div className="rounded-xl border border-[var(--line)] bg-[var(--contrast-card)] px-3.5 py-2 text-xs text-[var(--contrast-ink)]">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Database className="h-3.5 w-3.5 shrink-0 text-[var(--lime)]" aria-hidden="true" />
+          <div
+            className="truncate font-mono-tech text-[11px] opacity-90"
+            data-testid="coach-context-stats"
+          >
+            <strong>{fullContext.stats.visibleTopicsCount}</strong> konu ·{' '}
+            <strong>{fullContext.stats.notedTopicsCount}</strong> not ·{' '}
+            <strong>{fullContext.stats.testRecordsCount}</strong> test ·{' '}
+            <strong>{fullContext.stats.logsCount}</strong> oturum
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMessages([])}
+              className="rounded-md px-2 py-1 text-[11px] font-medium text-rose-300 hover:bg-white/10"
+              aria-label="Sohbeti temizle"
+            >
+              Temizle
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="toggle-coach-context-preview"
+            onClick={() => setShowContextPreview((v) => !v)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/15 bg-white/8 px-2 py-1 text-[11px] font-medium hover:bg-white/15"
+          >
+            {showContextPreview ? (
+              <>
+                <ChevronUp className="h-3 w-3" /> Gizle
+              </>
+            ) : (
+              <>
+                <Eye className="h-3 w-3" /> Veri
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {showContextPreview && (
+        <pre
+          data-testid="coach-full-context-preview"
+          className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-white/10 bg-black/40 p-2.5 font-mono-tech text-[10px] leading-relaxed text-zinc-300"
+        >
+          {fullContext.contextText}
+        </pre>
+      )}
+    </div>
+  );
+
+  const renderMessageList = (
+    <div className="space-y-4">
+      {messages.map((m) => (
+        <div
+          key={m.id}
+          className={`rounded-2xl p-4 text-xs ${
+            m.role === 'user'
+              ? 'ml-auto max-w-[82%] bg-[var(--cta-bg)] text-[var(--cta-ink)]'
+              : 'mr-auto max-w-[92%] border border-[var(--line)] bg-[var(--card)] text-[var(--ink)]'
+          }`}
+        >
+          {m.role === 'user' ? (
+            <p className="font-medium leading-relaxed">{m.text}</p>
+          ) : (
+            <div className="space-y-2.5">
+              <MarkdownView content={m.text} />
+
+              {m.pendingPlanLabels &&
+                m.pendingPlanLabels.length > 0 &&
+                m.calendarStatus === 'pending' && (
+                  <div className="elera-mint-banner space-y-2 p-3 text-[11px]">
+                    <div className="flex items-center gap-1.5 font-semibold text-[var(--sage-ink)]">
+                      <CalendarCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Takvime Eklenecek Plan ({m.pendingPlanLabels.length} blok)</span>
+                    </div>
+                    <ul className="list-disc space-y-0.5 pl-5 text-[var(--ink)]">
+                      {m.pendingPlanLabels.map((lbl, idx) => (
+                        <li key={idx}>{lbl}</li>
+                      ))}
+                    </ul>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleApprovePendingPlan(m.id)}
+                        className="btn-lime inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px]"
+                      >
+                        <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Onayla ve Takvime Ekle
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDismissPendingPlan(m.id)}
+                        className="btn-tactile rounded-full border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                      >
+                        Vazgeç
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+              {m.pendingPlanLabels &&
+                m.pendingPlanLabels.length > 0 &&
+                m.calendarStatus === 'approved' && (
+                  <div className="elera-mint-banner p-2.5 text-[11px] text-[var(--sage-ink)]">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <CalendarCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Onaylandı ve Takvime Eklendi ({m.pendingPlanLabels.length} blok)</span>
+                    </div>
+                  </div>
+                )}
+
+              {m.calendarStatus === 'dismissed' && (
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] text-[var(--muted)]">
+                  Takvim önerisi iptal edildi.
+                </div>
+              )}
+
+              {m.calendarWarning && (
+                <div className="rounded-lg border border-[var(--amber)]/30 bg-[var(--amber-soft)] p-2 text-[11px] text-[var(--amber)]">
+                  {m.calendarWarning}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+
+      {loading && (
+        <div className="mr-auto max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4 text-xs text-[var(--muted)]">
+          Tüm notların, testlerin ve son oturumların inceleniyor...
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] p-3 text-xs text-[var(--danger)]">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div ref={messagesEndRef} />
+    </div>
+  );
+
+  /* ELERA FULL-PAGE VIEW (Frame 019 — "Morning, Dr. Bennet") */
+  if (variant === 'page') {
+    return (
+      <div className="animate-panel-enter mx-auto flex min-h-[calc(100vh-140px)] max-w-3xl flex-col justify-between pb-16">
+        <div className="space-y-4">
+          {renderContextInspector}
+
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-2 pt-10 pb-8 text-center sm:pt-16">
+              <h2 className="text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-[38px]">
+                {getGreeting()}
+              </h2>
+              <p className="mt-2 max-w-md text-xs text-[var(--muted)] sm:text-[13px]">
+                Aşama 1 Ortak <strong className="text-[var(--ink)]">%{phase1Percent}</strong> · ALES{' '}
+                <strong className="text-[var(--ink)]">%{stats.alesPercent}</strong> · MEB-AGS{' '}
+                <strong className="text-[var(--ink)]">%{stats.agsWeightedPercent}</strong> · Tekrar bekleyen{' '}
+                <strong className="text-[var(--sage)]">{weakQueue.length}</strong> konu
+              </p>
+
+              {/* Elera 2x2 Starter Pills with Soft-Tinted Square Icons */}
+              <div
+                data-testid="coach-starter-suggestions"
+                className="mt-8 grid w-full max-w-lg gap-3 sm:grid-cols-2"
+              >
+                {pageStarterCards.map((card) => {
+                  const Icon = card.icon;
+                  return (
+                    <button
+                      key={card.label}
+                      type="button"
+                      data-testid="coach-suggestion-chip"
+                      onClick={() => handleSend(card.prompt)}
+                      className="coach-card coach-card-interactive btn-tactile flex items-center gap-3 p-3.5 text-left"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--lime-soft)] text-[var(--sage)]">
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 truncate text-xs font-semibold text-[var(--ink)]">
+                        {card.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="py-2">{renderMessageList}</div>
+          )}
+        </div>
+
+        {/* Bottom Floating Prompt Box with Elera Radial Ambient Glow */}
+        <div className="relative mt-6 pt-2">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-x-6 -bottom-4 h-24 rounded-full opacity-55 blur-2xl dark:opacity-25"
+            style={{
+              background: 'radial-gradient(closest-side, var(--lime-soft), transparent)',
+            }}
+          />
+
+          {!loading && followUpSuggestions.length > 0 && (
+            <div
+              data-testid="coach-followup-suggestions"
+              className="relative z-10 mb-2.5 flex flex-wrap gap-1.5"
+            >
+              {followUpSuggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  data-testid="coach-suggestion-chip"
+                  onClick={() => handleSend(suggestion)}
+                  className="btn-tactile rounded-full border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-[11px] font-medium text-[var(--ink)] hover:border-[var(--line-strong)]"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="coach-card relative z-10 p-3 shadow-sm">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+              placeholder="Koçum AI'a sor (örn: 'Cumartesi için plan yap ve takvime ekle')..."
+              className="w-full bg-transparent px-1.5 py-1.5 text-sm text-[var(--ink)] placeholder-[var(--subtle)] outline-none"
+            />
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowContextPreview((v) => !v)}
+                className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Canlı Bağlam</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSend()}
+                disabled={loading || !input.trim()}
+                aria-label="Gönder"
+                className="btn-tactile flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 dark:bg-[var(--lime)] dark:text-[var(--lime-ink)]"
+              >
+                <ArrowUp className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* SLIDE-OVER DRAWER VARIANT */
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="fixed inset-0 bg-black/55 backdrop-blur-xs" onClick={onClose} />
+      <div className="animate-drawer-in relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[var(--line)] bg-[var(--card)]">
+        <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--lime)] text-[var(--lime-ink)] dark:bg-[var(--raised)] dark:text-[var(--lime)]">
+              <Bot className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="font-editorial text-base font-semibold text-[var(--ink)]">
+                Kişisel Sınav Koçun
+              </h2>
+              <p className="font-mono-tech text-[11px] text-[var(--muted)]">
+                {settings.geminiModels.planner} · Program &amp; Takvim Bağlı
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMessages([])}
+                className="btn-tactile rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                aria-label="Sohbeti temizle"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-tactile rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--hover)]"
+              aria-label="Kapat"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="border-b border-[var(--line)] p-3">{renderContextInspector}</div>
+
+        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          {messages.length === 0 ? (
+            <div className="space-y-4">
+              <div className="elera-mint-banner p-4 text-xs text-[var(--ink)]">
+                <div className="font-semibold text-[var(--sage-ink)]">
+                  Tüm Kayıtların ve Takvimin Koça Bağlı
+                </div>
+                <p className="mt-1.5 leading-relaxed text-[var(--muted)]">
+                  Aşama 1 Ortak <strong className="text-[var(--ink)]">%{phase1Percent}</strong> · ALES{' '}
+                  <strong className="text-[var(--ink)]">%{stats.alesPercent}</strong> · MEB-AGS{' '}
+                  <strong className="text-[var(--ink)]">%{stats.agsWeightedPercent}</strong>.
+                  Takvime eklemek için <strong>&ldquo;Cumartesi için plan yap ve takvime ekle&rdquo;</strong> yazabilirsin.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)]">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  Kayıtlarına Göre Tek Tıkla Sor
+                </div>
+                <div className="flex flex-col gap-2" data-testid="coach-starter-suggestions">
+                  {contextualStarters.map((qp) => (
+                    <button
+                      key={qp}
+                      type="button"
+                      data-testid="coach-suggestion-chip"
+                      onClick={() => handleSend(qp)}
+                      className="btn-tactile flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-left text-xs font-medium text-[var(--ink)] hover:border-[var(--line-strong)]"
+                    >
+                      <span>{qp}</span>
+                      <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            renderMessageList
+          )}
+        </div>
+
+        {!loading && followUpSuggestions.length > 0 && (
+          <div
+            data-testid="coach-followup-suggestions"
+            className="border-t border-[var(--line)] bg-[var(--surface)] px-4 py-2.5"
+          >
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--muted)]">
+              <Sparkles className="h-3 w-3 text-[var(--accent)]" />
+              Devam Et
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {followUpSuggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  data-testid="coach-suggestion-chip"
+                  onClick={() => handleSend(suggestion)}
+                  className="btn-tactile flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-left text-[11px] font-medium text-[var(--ink)] hover:border-[var(--line-strong)]"
+                >
+                  <span className="leading-snug">{suggestion}</span>
+                  <CornerDownRight className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="border-t border-[var(--line)] p-4">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+              placeholder="Notlarına, son işlemlerine veya takvime eklememi iste..."
+              className="flex-1 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--ink)] placeholder-[var(--subtle)] outline-none focus:border-[var(--sel)]"
+            />
+            <button
+              type="button"
+              onClick={() => handleSend()}
+              disabled={loading || !input.trim()}
+              className="btn-primary inline-flex items-center justify-center px-3.5 py-2 disabled:opacity-50"
+              aria-label="Gönder"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

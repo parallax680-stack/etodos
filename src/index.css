@@ -1,90 +1,128 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@property --beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 @layer base {
   :root {
     color-scheme: light;
-    /* Modern Monochrome — Pure Crisp Studio (Linear / Things) */
-    --surface: #fafafa;
-    --bg: #f4f4f5;
+    /* Elera Light Bento System (1-1) */
+    --surface: #f5f6f4;
+    --bg: #eef0ed;
     --card: #ffffff;
-    --sidebar: #ffffff;
-    --hover: #f4f4f5;
-    --line: #e4e4e7;
-    --line-strong: #d4d4d8;
-    --ink: #09090b;
-    --ink-soft: #27272a;
-    --muted: #71717a;
-    --cta-bg: #09090b;
-    --cta-hover: #27272a;
+    --sidebar: #f8f9f8;
+    --hover: #eff1ee;
+    --field: #ffffff;
+    --line: rgba(15, 20, 15, 0.08);
+    --line-strong: rgba(15, 20, 15, 0.14);
+    --ink: #121412;
+    --ink-soft: #262926;
+    --muted: #686d68;
+    --subtle: #8b908b;
+    --cta-bg: #161816;
+    --cta-hover: #2b2e2b;
     --cta-ink: #ffffff;
 
-    /* High-Contrast Briefing Surface */
-    --brief-bg: #09090b;
-    --brief-card: #18181b;
-    --brief-ink: #fafafa;
-    --brief-muted: #a1a1aa;
-    --brief-line: rgba(255, 255, 255, 0.12);
+    /* Signature Elera Neon Lime & Mint Callouts */
+    --lime: #65f267;
+    --lime-hover: #53e455;
+    --lime-ink: #0e170e;
+    --lime-soft: #e9f8eb;
+    --lime-border: #bfeec4;
 
-    /* Crisp Strategic Semantic Accents */
-    --accent: #2563eb;
-    --accent-hover: #1d4ed8;
-    --accent-soft: #eff6ff;
-    --sage: #059669;
-    --sage-soft: #ecfdf5;
-    --sage-ink: #047857;
+    /* High-Contrast Dark Widget Card (Elera Calendar Card) */
+    --contrast-card: #1d1e1d;
+    --contrast-cell: #2c2e2c;
+    --contrast-ink: #f4f5f4;
+    --contrast-muted: #8b8f8b;
+
+    /* Semantic Status Pills & Pastel Clusters */
+    --accent: #16a34a;
+    --accent-hover: #15803d;
+    --accent-soft: #dcfce7;
+    --sage: #15803d;
+    --sage-soft: #e9f8eb;
+    --sage-ink: #14532d;
     --danger: #dc2626;
-    --danger-soft: #fef2f2;
+    --danger-soft: #fee2e2;
     --info: #0284c7;
-    --info-soft: #f0f9ff;
-    --amber: #d97706;
-    --amber-soft: #fffbeb;
+    --info-soft: #e0f2fe;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
 
-    /* Motion Tokens (Emil Design Engineering + UI/UX Pro Max) */
-    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    /* Proportional Pastel Clusters (Elera Daily Caseload) */
+    --bubble-a: #d9f99d;
+    --bubble-b: #fbcfe8;
+    --bubble-c: #bae6fd;
+
+    /* Focus Ring */
+    --sel: #2563eb;
+
+    /* Meyalab / Elera Motion Curves */
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-    --dur-press: 130ms;
-    --dur-fast: 160ms;
-    --dur-base: 210ms;
-    --dur-drawer: 260ms;
+    --dur-press: 150ms;
+    --dur-fast: 170ms;
+    --dur-base: 240ms;
+    --dur-drawer: 280ms;
   }
 
   .dark {
     color-scheme: dark;
-    /* Obsidian Monochrome — Dark Mode */
-    --surface: #09090b;
-    --bg: #18181b;
-    --card: #111113;
-    --sidebar: #09090b;
-    --hover: #27272a;
-    --line: #27272a;
-    --line-strong: #3f3f46;
-    --ink: #fafafa;
-    --ink-soft: #e4e4e7;
-    --muted: #a1a1aa;
-    --cta-bg: #fafafa;
-    --cta-hover: #e4e4e7;
-    --cta-ink: #09090b;
+    /* Meyalab.com Pure Obsidian System (1-1 from :root) */
+    --surface: #000000;
+    --bg: #1f1f21;
+    --card: #151517;
+    --sidebar: #000000;
+    --hover: #1f1f21;
+    --field: #161618;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --ink: #ededed;
+    --ink-soft: #d4d4d8;
+    --muted: #aaaaaf;
+    --subtle: #8c8c92;
+    --cta-bg: #e9e9ec;
+    --cta-hover: #ffffff;
+    --cta-ink: #0a0a0a;
 
-    --brief-bg: #141418;
-    --brief-card: #1c1c22;
-    --brief-ink: #fafafa;
-    --brief-muted: #a1a1aa;
-    --brief-line: #27272a;
+    /* Meyalab Accent & Positive Mint Tokens (#a0efc0 on #a0efc01f) */
+    --lime: #a0efc0;
+    --lime-hover: #b8f5d1;
+    --lime-ink: #0a0a0a;
+    --lime-soft: rgba(160, 239, 192, 0.12);
+    --lime-border: rgba(160, 239, 192, 0.24);
 
-    --accent: #60a5fa;
-    --accent-hover: #93c5fd;
-    --accent-soft: rgba(96, 165, 250, 0.14);
-    --sage: #34d399;
-    --sage-soft: rgba(52, 211, 153, 0.14);
-    --sage-ink: #6ee7b7;
-    --danger: #f87171;
+    /* Secondary Dark Tile (--tile-2) */
+    --contrast-card: #0a0a0b;
+    --contrast-cell: #1f1f21;
+    --contrast-ink: #ededed;
+    --contrast-muted: #8c8c92;
+
+    --accent: #a0efc0;
+    --accent-hover: #b8f5d1;
+    --accent-soft: rgba(160, 239, 192, 0.12);
+    --sage: #a0efc0;
+    --sage-soft: rgba(160, 239, 192, 0.12);
+    --sage-ink: #a0efc0;
+    --danger: #fca5a5;
     --danger-soft: rgba(248, 113, 113, 0.14);
-    --info: #38bdf8;
-    --info-soft: rgba(56, 189, 248, 0.14);
-    --amber: #fbbf24;
-    --amber-soft: rgba(251, 191, 36, 0.14);
+    --info: #7cc0f5;
+    --info-soft: rgba(124, 192, 245, 0.14);
+    --amber: #f5c35c;
+    --amber-soft: rgba(240, 178, 50, 0.14);
+
+    --bubble-a: rgba(160, 239, 192, 0.22);
+    --bubble-b: rgba(167, 139, 250, 0.24);
+    --bubble-c: rgba(124, 192, 245, 0.22);
+
+    --sel: #82adfd;
   }
 
   html {
@@ -102,6 +140,7 @@
     background-color: var(--surface);
     color: var(--ink);
     font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 14.5px;
     line-height: 1.5;
     caret-color: var(--accent);
     -webkit-font-smoothing: antialiased;
@@ -109,15 +148,15 @@
   }
 
   ::selection {
-    background-color: var(--accent-soft);
+    background-color: var(--lime-soft);
     color: var(--ink);
   }
 
   h1,
   h2 {
     font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    letter-spacing: -0.03em;
-    line-height: 1.12;
+    letter-spacing: -0.035em;
+    line-height: 1.06;
     text-wrap: balance;
   }
 
@@ -133,7 +172,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--sel);
     outline-offset: 2px;
   }
 
@@ -141,7 +180,7 @@
     appearance: none;
     -webkit-appearance: none;
     -moz-appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23686d68' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 10px center;
     background-size: 14px 14px;
@@ -156,13 +195,13 @@
   }
 
   .dark select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23aaaaaf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 }
 
 .font-editorial {
   font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
 }
 
 .font-mono-tech {
@@ -177,18 +216,34 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Coach Surface Primitives (Flat 1px Hairline — Crisp Monochrome) */
+/* Surface Cards: Elera Bento (Light) + Meyalab Tile #151517 (Dark) */
 .coach-card {
   background-color: var(--card);
   border: 1px solid var(--line);
   border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 20, 15, 0.03);
 }
 
-.coach-briefing {
-  background-color: var(--brief-bg);
-  color: var(--brief-ink);
-  border: 1px solid var(--brief-line);
-  border-radius: 16px;
+.dark .coach-card {
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.elera-contrast-card {
+  background-color: var(--contrast-card);
+  color: var(--contrast-ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.dark .elera-contrast-card {
+  border-radius: 12px;
+}
+
+.elera-mint-banner {
+  background-color: var(--lime-soft);
+  border: 1px solid var(--lime-border);
+  border-radius: 12px;
 }
 
 .coach-surface-subtle {
@@ -202,16 +257,100 @@
   font-size: 11px;
   line-height: 1;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: 5px;
   border: 1px solid var(--line-strong);
   background-color: var(--surface);
   color: var(--muted);
 }
 
-/* Tactile Press & Micro-Interaction Primitives (Emil Design Engineering) */
+/* Meyalab Frosted Glass Dock & Pills */
+.meyalab-glass {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(22px) saturate(1.3);
+  border: 1px solid rgba(15, 20, 15, 0.1);
+  box-shadow:
+    0 18px 46px rgba(15, 20, 15, 0.1),
+    0 4px 12px rgba(15, 20, 15, 0.05);
+}
+
+.dark .meyalab-glass {
+  background: rgba(20, 20, 22, 0.78);
+  backdrop-filter: blur(28px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.55),
+    0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* Meyalab Border-Beam Pill Button + Conic Aura */
+.btn-beam {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #161816;
+  color: #ffffff;
+  isolation: isolate;
+  transition:
+    transform var(--dur-press) var(--ease),
+    background-color var(--dur-fast) ease;
+}
+
+.dark .btn-beam {
+  background: #141416;
+  color: #ededed;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.dark .btn-beam::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    #7cc0f5 55deg,
+    #a78bfa 110deg,
+    #f6cc72 165deg,
+    #a0efc0 220deg,
+    transparent 280deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: beam-spin 6s linear infinite;
+  pointer-events: none;
+}
+
+.btn-beam:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Elera Bright Lime Primary Action */
+.btn-lime {
+  background-color: var(--lime);
+  color: var(--lime-ink);
+  border-radius: 999px;
+  font-weight: 600;
+  transition:
+    transform var(--dur-press) var(--ease),
+    background-color var(--dur-fast) ease,
+    opacity var(--dur-fast) ease;
+}
+
+.btn-lime:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Tactile Press & Micro-Interaction Primitives (Meyalab 0.15s + Emil) */
 .btn-tactile {
   transition:
-    transform var(--dur-press) var(--ease-out),
+    transform var(--dur-press) var(--ease),
     background-color var(--dur-fast) ease,
     border-color var(--dur-fast) ease,
     color var(--dur-fast) ease,
@@ -225,9 +364,9 @@
 .btn-primary {
   background-color: var(--cta-bg);
   color: var(--cta-ink);
-  border-radius: 9px;
+  border-radius: 10px;
   transition:
-    transform var(--dur-press) var(--ease-out),
+    transform var(--dur-press) var(--ease),
     background-color var(--dur-fast) ease,
     opacity var(--dur-fast) ease;
 }
@@ -237,19 +376,23 @@
     background-color: var(--cta-hover);
   }
 
+  .btn-lime:hover:not(:disabled) {
+    background-color: var(--lime-hover);
+  }
+
   .coach-card-interactive {
     transition:
       border-color var(--dur-fast) ease,
-      box-shadow var(--dur-base) var(--ease-out);
+      box-shadow var(--dur-base) var(--ease);
   }
 
   .coach-card-interactive:hover {
     border-color: var(--line-strong);
-    box-shadow: 0 2px 10px rgba(9, 9, 11, 0.04);
+    box-shadow: 0 4px 16px rgba(15, 20, 15, 0.05);
   }
 
   .dark .coach-card-interactive:hover {
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.32);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
   }
 }
 
@@ -257,7 +400,13 @@
   transform: scale(0.97);
 }
 
-/* Compositor-only Micro-Animations (transform & opacity only) */
+/* Keyframes (Compositor-Only + @property beam) */
+@keyframes beam-spin {
+  to {
+    --beam-angle: 360deg;
+  }
+}
+
 @keyframes check-pop {
   0% {
     transform: scale(0.84);
@@ -319,7 +468,7 @@
 @keyframes panel-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -351,34 +500,34 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .animate-check-pop {
-    animation: check-pop 240ms var(--ease-out) forwards;
+    animation: check-pop 240ms var(--ease) forwards;
   }
 
   .animate-burst-ring {
-    animation: burst-ring 380ms var(--ease-out) forwards;
+    animation: burst-ring 380ms var(--ease) forwards;
   }
 
   .animate-spark-out {
-    animation: spark-out 360ms var(--ease-out) forwards;
+    animation: spark-out 360ms var(--ease) forwards;
   }
 
   .animate-stroke-draw {
     stroke-dasharray: 24;
     stroke-dashoffset: 0;
-    animation: stroke-draw 210ms var(--ease-out) forwards;
+    animation: stroke-draw 210ms var(--ease) forwards;
   }
 
   .animate-card-sweep {
     transform-origin: left center;
-    animation: card-complete-sweep 420ms var(--ease-out) forwards;
+    animation: card-complete-sweep 420ms var(--ease) forwards;
   }
 
   .animate-panel-enter {
-    animation: panel-enter 220ms var(--ease-out) both;
+    animation: panel-enter 320ms var(--ease) both;
   }
 
   .animate-modal-in {
-    animation: modal-scale-in 200ms var(--ease-out) both;
+    animation: modal-scale-in 210ms var(--ease) both;
   }
 
   .animate-drawer-in {
