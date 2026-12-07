@@ -3,6 +3,8 @@ import {
   ActivityCategory,
   ActivityEvent,
   AppSettings,
+  CoachMemoryCategory,
+  CoachMemoryItem,
   CurriculumData,
   CurriculumSubject,
   CurriculumTopic,
@@ -68,6 +70,13 @@ import {
   listAllLocalNoteImages,
   saveLocalNoteImage,
 } from '../services/noteImageStore';
+import {
+  clearAllCoachMemories,
+  clearAllCoachMessagesAndDigest,
+  deleteCoachMemory as deleteLocalCoachMemory,
+  listCoachMemories,
+  saveCoachMemory as saveLocalCoachMemory,
+} from '../services/coachMemoryStore';
 
 export function useAppStore() {
   const { user, authReady, setSyncStatus, markSynced } = useFirebaseAuth();
@@ -77,6 +86,7 @@ export function useAppStore() {
   const [recentActivities, setRecentActivities] = useState<ActivityEvent[]>(() => loadActivityLog());
   const [noteImages, setNoteImages] = useState<TopicNoteImage[]>([]);
   const [noteImagesCloudBlocked, setNoteImagesCloudBlocked] = useState(false);
+  const [coachMemories, setCoachMemories] = useState<CoachMemoryItem[]>([]);
   const [tickNow, setTickNow] = useState<number>(() => Date.now());
   const [cloudError, setCloudError] = useState<Error | null>(null);
 
@@ -90,6 +100,8 @@ export function useAppStore() {
   stateRef.current = { userState, curriculum };
   const noteImagesRef = useRef<TopicNoteImage[]>([]);
   noteImagesRef.current = noteImages;
+  const coachMemoriesRef = useRef<CoachMemoryItem[]>([]);
+  coachMemoriesRef.current = coachMemories;
 
   const workspaceReadyRef = useRef(false);
   const syncedProgressIdsRef = useRef<Set<string>>(new Set());
@@ -101,6 +113,11 @@ export function useAppStore() {
     void listAllLocalNoteImages().then((rows) => {
       if (!cancelled && rows.length > 0) {
         setNoteImages(rows);
+      }
+    });
+    void listCoachMemories().then((rows) => {
+      if (!cancelled && rows.length > 0) {
+        setCoachMemories(rows);
       }
     });
     return () => {
@@ -1422,6 +1439,47 @@ export function useAppStore() {
     [activeUid, getTopicTitle, noteImagesCloudBlocked, recordActivity]
   );
 
+  const addCoachMemory = useCallback(
+    (category: CoachMemoryCategory, content: string, source: 'ai' | 'user' = 'user'): CoachMemoryItem | null => {
+      const clean = content.trim().slice(0, 240);
+      if (!clean) return null;
+      const normNew = clean.toLocaleLowerCase('tr-TR');
+      const duplicate = coachMemoriesRef.current.find(
+        (m) => m.content.trim().toLocaleLowerCase('tr-TR') === normNew
+      );
+      if (duplicate) return duplicate;
+
+      const now = new Date().toISOString();
+      const item: CoachMemoryItem = {
+        id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        category,
+        content: clean,
+        source,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const next = [item, ...coachMemoriesRef.current].slice(0, 60);
+      coachMemoriesRef.current = next;
+      setCoachMemories(next);
+      void saveLocalCoachMemory(item);
+      return item;
+    },
+    []
+  );
+
+  const removeCoachMemory = useCallback((id: string) => {
+    const next = coachMemoriesRef.current.filter((m) => m.id !== id);
+    coachMemoriesRef.current = next;
+    setCoachMemories(next);
+    void deleteLocalCoachMemory(id);
+  }, []);
+
+  const clearCoachMemories = useCallback(() => {
+    coachMemoriesRef.current = [];
+    setCoachMemories([]);
+    void clearAllCoachMemories();
+  }, []);
+
   const clearAllUserData = useCallback(() => {
     const nextTimer = DEFAULT_TIMER_STATE;
     setUserState((prev) => ({
@@ -1435,6 +1493,10 @@ export function useAppStore() {
     }));
     setNoteImages([]);
     void clearAllLocalNoteImages();
+    coachMemoriesRef.current = [];
+    setCoachMemories([]);
+    void clearAllCoachMemories();
+    void clearAllCoachMessagesAndDigest();
     setRecentActivities([]);
     clearActivityLogStorage();
     if (activeUid) {
@@ -1453,6 +1515,7 @@ export function useAppStore() {
     recentActivities,
     noteImages,
     noteImagesCloudBlocked,
+    coachMemories,
     recordActivity,
     getElapsedTimerSeconds,
     updateSettings,
@@ -1467,6 +1530,9 @@ export function useAppStore() {
     addTopicNoteImage,
     updateTopicNoteImage,
     deleteTopicNoteImage,
+    addCoachMemory,
+    removeCoachMemory,
+    clearCoachMemories,
     appendTopicChatMessages,
     clearTopicChatHistory,
     toggleSubtopic,

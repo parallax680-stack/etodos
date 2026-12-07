@@ -344,11 +344,42 @@ export async function generateWeeklyPlanSuggestion(
   return postAiRoute<string>('/api/ai/weekly-plan', { ...params, model });
 }
 
+export interface DailyBriefingApiResult {
+  headline: string;
+  summary: string;
+  actionItems: string[];
+}
+
+export async function summarizeCoachHistory(
+  params: {
+    previousDigest: string;
+    turns: CoachHistoryMessage[];
+  },
+  model = 'gemini-3.6-flash'
+): Promise<GeminiResponse<string>> {
+  return postAiRoute<string>('/api/ai/summarize-coach-history', { ...params, model });
+}
+
+export async function generateDailyCoachBriefing(
+  params: {
+    todayISO: string;
+    nowTimeHM?: string;
+    coachMemories?: string[];
+    diagnosticLines?: string[];
+    fullCockpitContext?: string;
+  },
+  model = 'gemini-3.6-flash'
+): Promise<GeminiResponse<DailyBriefingApiResult>> {
+  return postAiRoute<DailyBriefingApiResult>('/api/ai/daily-briefing', { ...params, model });
+}
+
 export async function askStudyCoach(
   params: {
     question: string;
     images?: ImageUploadPayload[];
     history: CoachHistoryMessage[];
+    coachMemories?: string[];
+    conversationDigest?: string;
     alesDaysLeft: number;
     agsDaysLeft: number;
     alesPercent: number;
@@ -360,6 +391,8 @@ export async function askStudyCoach(
     todayPlanTopics: string[];
     tomorrowPlanTopics: string[];
     recentLogsSummary: string[];
+    todayISO?: string;
+    nowTimeHM?: string;
     fullCockpitContext?: unknown;
     [extra: string]: unknown;
   },

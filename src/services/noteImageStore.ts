@@ -1,20 +1,7 @@
-import Dexie, { type Table } from 'dexie';
 import type { TopicNoteImage } from '../types';
+import { kokpitDb } from './kokpitDb';
 
 const AUTO_EXTRACT_PREF_KEY = 'ales_ags_kokpit_auto_extract_note_images_v1';
-
-class KokpitNotesDatabase extends Dexie {
-  topicNoteImages!: Table<TopicNoteImage, string>;
-
-  constructor() {
-    super('KokpitNotesDB');
-    this.version(1).stores({
-      topicNoteImages: 'id, topicId, createdAt, updatedAt',
-    });
-  }
-}
-
-const notesDb = new KokpitNotesDatabase();
 
 export function getAutoExtractNotesPref(): boolean {
   if (typeof window === 'undefined') return true;
@@ -38,7 +25,7 @@ export function setAutoExtractNotesPref(enabled: boolean): void {
 
 export async function listAllLocalNoteImages(): Promise<TopicNoteImage[]> {
   try {
-    const rows = await notesDb.topicNoteImages.toArray();
+    const rows = await kokpitDb.topicNoteImages.toArray();
     rows.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     return rows;
   } catch {
@@ -47,18 +34,18 @@ export async function listAllLocalNoteImages(): Promise<TopicNoteImage[]> {
 }
 
 export async function saveLocalNoteImage(item: TopicNoteImage): Promise<void> {
-  await notesDb.topicNoteImages.put(item);
+  await kokpitDb.topicNoteImages.put(item);
 }
 
 export async function bulkPutLocalNoteImages(items: TopicNoteImage[]): Promise<void> {
   if (items.length === 0) return;
-  await notesDb.topicNoteImages.bulkPut(items);
+  await kokpitDb.topicNoteImages.bulkPut(items);
 }
 
 export async function deleteLocalNoteImage(id: string): Promise<void> {
-  await notesDb.topicNoteImages.delete(id);
+  await kokpitDb.topicNoteImages.delete(id);
 }
 
 export async function clearAllLocalNoteImages(): Promise<void> {
-  await notesDb.topicNoteImages.clear();
+  await kokpitDb.topicNoteImages.clear();
 }

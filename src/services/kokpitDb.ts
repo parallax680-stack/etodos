@@ -1,0 +1,32 @@
+import Dexie, { type Table } from 'dexie';
+import type {
+  CoachChatMessageRecord,
+  CoachDigestMeta,
+  CoachMemoryItem,
+  DailyBriefingCache,
+  TopicNoteImage,
+} from '../types';
+
+export type CoachMetaEntry = CoachDigestMeta | DailyBriefingCache;
+
+class KokpitDatabase extends Dexie {
+  topicNoteImages!: Table<TopicNoteImage, string>;
+  coachMemories!: Table<CoachMemoryItem, string>;
+  coachMessages!: Table<CoachChatMessageRecord, string>;
+  coachMeta!: Table<CoachMetaEntry, string>;
+
+  constructor() {
+    super('KokpitNotesDB');
+    this.version(1).stores({
+      topicNoteImages: 'id, topicId, createdAt, updatedAt',
+    });
+    this.version(2).stores({
+      topicNoteImages: 'id, topicId, createdAt, updatedAt',
+      coachMemories: 'id, category, updatedAt, createdAt',
+      coachMessages: 'id, createdAt',
+      coachMeta: 'key',
+    });
+  }
+}
+
+export const kokpitDb = new KokpitDatabase();

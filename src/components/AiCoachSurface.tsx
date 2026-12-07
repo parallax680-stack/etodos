@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowUp,
   Bot,
+  Brain,
   CalendarCheck2,
   CalendarDays,
   Check,
@@ -25,6 +26,10 @@ import {
   ActiveTimerState,
   ActivityEvent,
   AppSettings,
+  CoachChatMessageRecord,
+  CoachDigestMeta,
+  CoachMemoryCategory,
+  CoachMemoryItem,
   CurriculumData,
   CurriculumTopic,
   PdfWorkspaceSnapshot,
@@ -35,7 +40,21 @@ import {
   WeeklyDayConfig,
   WeeklyPlanItem,
 } from '../types';
-import { askStudyCoach, CoachHistoryMessage } from '../services/geminiService';
+import {
+  askStudyCoach,
+  CoachHistoryMessage,
+  hasUserGeminiApiKey,
+  summarizeCoachHistory,
+} from '../services/geminiService';
+import {
+  clearAllCoachMessagesAndDigest,
+  getCoachDigest,
+  listCoachMessagesWithLegacyMigration,
+  MEMORY_CATEGORY_LABELS,
+  saveCoachDigest,
+  saveCoachMessages,
+} from '../services/coachMemoryStore';
+import { CoachMemoryPanel } from './CoachMemoryPanel';
 import { calculateExamStats, isTopicCompleted } from '../utils/progressStats';
 import {
   getPhaseProgressList,
@@ -74,6 +93,12 @@ export interface AiCoachSharedProps {
   recentActivities: ActivityEvent[];
   noteImages?: TopicNoteImage[];
   pdfWorkspace?: PdfWorkspaceSnapshot | null;
+  coachMemories?: CoachMemoryItem[];
+  onAddCoachMemory?: (category: CoachMemoryCategory, content: string, source?: 'ai' | 'user') => CoachMemoryItem | null;
+  onRemoveCoachMemory?: (id: string) => void;
+  onClearCoachMemories?: () => void;
+  pendingPrompt?: string | null;
+  onConsumePendingPrompt?: () => void;
   timer: ActiveTimerState;
   elapsedTimerSeconds: number;
   settings: AppSettings;
@@ -86,16 +111,7 @@ interface AiCoachSurfaceProps extends AiCoachSharedProps {
   onClose?: () => void;
 }
 
-interface ChatMsg extends CoachHistoryMessage {
-  id: string;
-  imageCount?: number;
-  attachedNoteIds?: string[];
-  suggestions?: string[];
-  pendingPlanBatch?: Array<Omit<WeeklyPlanItem, 'id' | 'createdAt'>>;
-  pendingPlanLabels?: string[];
-  calendarStatus?: 'pending' | 'approved' | 'dismissed';
-  calendarWarning?: string;
-}
+type ChatMsg = CoachChatMessageRecord;
 
 interface RawCalendarAction {
   date?: string;
@@ -264,8 +280,6 @@ function getGreeting(): string {
   return 'İyi Akşamlar';
 }
 
-const COACH_CHAT_STORAGE_KEY = 'ales_ags_kokpit_coach_chat_v1';
-
 export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
   variant,
   onClose,
@@ -278,20 +292,21 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
   recentActivities,
   noteImages = [],
   pdfWorkspace = null,
+  coachMemories = [],
+  onAddCoachMemory,
+  onRemoveCoachMemory,
+  onClearCoachMemories,
+  pendingPrompt = null,
+  onConsumePendingPrompt,
   timer,
   elapsedTimerSeconds,
   settings,
   onAddPlanBatch,
   onApiError,
 }) => {
-  const [messages, setMessages] = useState<ChatMsg[]>(() => {
-    try {
-      const raw = localStorage.getItem(COACH_CHAT_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as ChatMsg[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [digestMeta, setDigestMeta] = useState<CoachDigestMeta | null>(null);
+  const [memoryPanelOpen, setMemoryPanelOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -305,6 +320,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadedImagesRef = useRef<PreparedQuestionImage[]>([]);
   uploadedImagesRef.current = uploadedImages;
+  const summarizingRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -314,13 +330,23 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
     };
   }, []);
 
+  // Load unlimited coach chat archive + rolling conversation digest from IndexedDB on mount
   useEffect(() => {
-    try {
-      localStorage.setItem(COACH_CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-30)));
-    } catch {
-      // ignore storage quota
-    }
-  }, [messages]);
+    let cancelled = false;
+    void (async () => {
+      const [archivedMsgs, digest] = await Promise.all([
+        listCoachMessagesWithLegacyMigration(),
+        getCoachDigest(),
+      ]);
+      if (!cancelled) {
+        setMessages(archivedMsgs);
+        setDigestMeta(digest);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -332,6 +358,46 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
     }, 30_000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Automatically compress older conversation turns into rolling summary when chat exceeds window
+  useEffect(() => {
+    const KEEP_RECENT = 14;
+    const summarizedCount = digestMeta?.summarizedCount ?? 0;
+    const unsummarizedOlderCount = messages.length - KEEP_RECENT - summarizedCount;
+    if (
+      unsummarizedOlderCount < 14 ||
+      summarizingRef.current ||
+      !hasUserGeminiApiKey() ||
+      (typeof navigator !== 'undefined' && !navigator.onLine)
+    ) {
+      return;
+    }
+
+    const sliceToSummarize = messages.slice(summarizedCount, messages.length - KEEP_RECENT);
+    if (sliceToSummarize.length === 0) return;
+
+    summarizingRef.current = true;
+    void (async () => {
+      const res = await summarizeCoachHistory(
+        {
+          previousDigest: digestMeta?.summary ?? '',
+          turns: sliceToSummarize.map(({ role, text }) => ({ role, text })),
+        },
+        settings.geminiModels.summary
+      );
+      summarizingRef.current = false;
+      if (res.ok && res.data.trim()) {
+        const nextDigest: CoachDigestMeta = {
+          key: 'digest',
+          summary: res.data.trim(),
+          summarizedCount: messages.length - KEEP_RECENT,
+          updatedAt: new Date().toISOString(),
+        };
+        setDigestMeta(nextDigest);
+        await saveCoachDigest(nextDigest);
+      }
+    })();
+  }, [messages, digestMeta, settings.geminiModels.summary]);
 
   const todayISO = getTodayISO();
   const nowTimeHM = getLocalTimeHM();
@@ -348,6 +414,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         recentActivities,
         noteImages,
         pdfWorkspace,
+        coachMemories,
+        conversationDigest: digestMeta?.summary ?? '',
         timer,
         elapsedTimerSeconds,
         settings,
@@ -364,6 +432,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       recentActivities,
       noteImages,
       pdfWorkspace,
+      coachMemories,
+      digestMeta?.summary,
       timer,
       elapsedTimerSeconds,
       settings,
@@ -507,7 +577,10 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         : 'İliştirdiğim görseli incele ve çalışma verilerimle bağdaştırarak değerlendir.');
 
     setError(null);
-    const prevHistory = messages.map(({ role, text }) => ({ role, text }));
+    const prevHistory: CoachHistoryMessage[] = messages
+      .slice(-16)
+      .map(({ role, text }) => ({ role, text }));
+    const nowIso = new Date().toISOString();
     const userMsg: ChatMsg = {
       id: `u-${Date.now()}`,
       role: 'user',
@@ -517,6 +590,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         selectedGalleryImages.length > 0
           ? selectedGalleryImages.map((x) => x.id)
           : undefined,
+      createdAt: nowIso,
     };
     setMessages((prev) => [...prev, userMsg]);
     if (!questionText) setInput('');
@@ -524,6 +598,9 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
 
     const freshTodayISO = getTodayISO();
     const freshTimeHM = getLocalTimeHM();
+    const formattedMemories = coachMemories.map(
+      (m) => `[${MEMORY_CATEGORY_LABELS[m.category] ?? 'Kural'}] ${m.content}`
+    );
     const freshContext = buildFullCockpitContext({
       curriculum,
       progressMap,
@@ -534,6 +611,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       recentActivities,
       noteImages,
       pdfWorkspace,
+      coachMemories,
+      conversationDigest: digestMeta?.summary ?? '',
       timer,
       elapsedTimerSeconds,
       settings,
@@ -546,6 +625,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         question: finalQuestion,
         images: combinedImages,
         history: prevHistory,
+        coachMemories: formattedMemories,
+        conversationDigest: digestMeta?.summary ?? '',
         alesDaysLeft: daysUntil(settings.alesDate),
         agsDaysLeft: daysUntil(settings.agsDate),
         alesPercent: stats.alesPercent,
@@ -567,6 +648,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
 
     setLoading(false);
     if (!res.ok) {
+      // Still persist the user's message to archive even if offline/error
+      void saveCoachMessages([userMsg]);
       setError(res.message);
       onApiError(res.message);
       return;
@@ -583,6 +666,20 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
     const hasPendingPlan = calendarParsed.batch.length > 0;
 
     const parsed = parseCoachReplyWithSuggestions(calendarParsed.cleanText);
+    const savedMemoryRefs: NonNullable<ChatMsg['addedMemoryItems']> = [];
+    if (onAddCoachMemory && parsed.memoryDrafts.length > 0) {
+      for (const draft of parsed.memoryDrafts) {
+        const createdMem = onAddCoachMemory(draft.category, draft.content, 'ai');
+        if (createdMem) {
+          savedMemoryRefs.push({
+            id: createdMem.id,
+            content: createdMem.content,
+            category: createdMem.category,
+          });
+        }
+      }
+    }
+
     const mergedSuggestions =
       res.suggestions && res.suggestions.length > 0
         ? res.suggestions
@@ -590,22 +687,39 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         ? parsed.suggestions
         : contextualStarters.slice(0, 3);
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        text: parsed.replyText,
-        suggestions: mergedSuggestions,
-        pendingPlanBatch: hasPendingPlan ? calendarParsed.batch : undefined,
-        pendingPlanLabels: hasPendingPlan ? calendarParsed.labels : undefined,
-        calendarStatus: hasPendingPlan ? 'pending' : undefined,
-        calendarWarning:
-          hasPendingPlan && !onAddPlanBatch
-            ? 'Plan hazırlandı ancak takvime yazma bağlantısı eksik.'
-            : undefined,
-      },
-    ]);
+    const assistantMsg: ChatMsg = {
+      id: `a-${Date.now() + 1}`,
+      role: 'assistant',
+      text: parsed.replyText,
+      addedMemoryItems: savedMemoryRefs.length > 0 ? savedMemoryRefs : undefined,
+      suggestions: mergedSuggestions,
+      pendingPlanBatch: hasPendingPlan ? calendarParsed.batch : undefined,
+      pendingPlanLabels: hasPendingPlan ? calendarParsed.labels : undefined,
+      calendarStatus: hasPendingPlan ? 'pending' : undefined,
+      calendarWarning:
+        hasPendingPlan && !onAddPlanBatch
+          ? 'Plan hazırlandı ancak takvime yazma bağlantısı eksik.'
+          : undefined,
+      createdAt: new Date().toISOString(),
+    };
+
+    setMessages((prev) => [...prev, assistantMsg]);
+    void saveCoachMessages([userMsg, assistantMsg]);
+  };
+
+  useEffect(() => {
+    if (pendingPrompt && !loading) {
+      const promptToRun = pendingPrompt;
+      onConsumePendingPrompt?.();
+      void handleSend(promptToRun);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPrompt]);
+
+  const handleClearChat = () => {
+    setMessages([]);
+    setDigestMeta(null);
+    void clearAllCoachMessagesAndDigest();
   };
 
   const handleApprovePendingPlan = (msgId: string) => {
@@ -614,19 +728,17 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       return;
     }
     onAddPlanBatch(target.pendingPlanBatch);
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId ? { ...m, calendarStatus: 'approved', calendarWarning: undefined } : m
-      )
-    );
+    const updated: ChatMsg = { ...target, calendarStatus: 'approved', calendarWarning: undefined };
+    setMessages((prev) => prev.map((m) => (m.id === msgId ? updated : m)));
+    void saveCoachMessages([updated]);
   };
 
   const handleDismissPendingPlan = (msgId: string) => {
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId ? { ...m, calendarStatus: 'dismissed' } : m
-      )
-    );
+    const target = messages.find((m) => m.id === msgId);
+    if (!target) return;
+    const updated: ChatMsg = { ...target, calendarStatus: 'dismissed' };
+    setMessages((prev) => prev.map((m) => (m.id === msgId ? updated : m)));
+    void saveCoachMessages([updated]);
   };
 
   const pageStarterCards: Array<{
@@ -815,10 +927,20 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="coach-memory-button"
+            onClick={() => setMemoryPanelOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/15 bg-white/8 px-2 py-1 text-[11px] font-medium hover:bg-white/15"
+            title="Koçun hakkında öğrendiği kalıcı kuralları gör ve düzenle"
+          >
+            <Brain className="h-3 w-3 text-[var(--lime)]" />
+            <span>Hafıza ({coachMemories.length})</span>
+          </button>
           {messages.length > 0 && (
             <button
               type="button"
-              onClick={() => setMessages([])}
+              onClick={handleClearChat}
               className="rounded-md px-2 py-1 text-[11px] font-medium text-rose-300 hover:bg-white/10"
               aria-label="Sohbeti temizle"
             >
@@ -895,6 +1017,30 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
           ) : (
             <div className="space-y-2.5">
               <MarkdownView content={m.text} />
+
+              {m.addedMemoryItems && m.addedMemoryItems.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {m.addedMemoryItems.map((mem) => (
+                    <span
+                      key={mem.id}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--sage)]/35 bg-[var(--sage-soft)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--sage-ink)]"
+                    >
+                      <Brain className="h-3 w-3 shrink-0" />
+                      <span>Hafızaya eklendi: {mem.content}</span>
+                      {onRemoveCoachMemory && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveCoachMemory(mem.id)}
+                          aria-label="Hafıza kaydını geri al"
+                          className="rounded-full p-0.5 hover:bg-black/10"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {m.pendingPlanLabels &&
                 m.pendingPlanLabels.length > 0 &&
@@ -1081,6 +1227,14 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setMemoryPanelOpen(true)}
+                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                >
+                  <Brain className="h-3.5 w-3.5 text-[var(--sage)]" aria-hidden="true" />
+                  <span>Bellek ({coachMemories.length})</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
                   title="Cihazdan fotoğraf/ekran görüntüsü yükle"
@@ -1118,6 +1272,17 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
             </div>
           </div>
         </div>
+
+        <CoachMemoryPanel
+          open={memoryPanelOpen}
+          memories={coachMemories}
+          conversationDigest={digestMeta?.summary ?? ''}
+          totalArchivedMessages={messages.length}
+          onAddMemory={(cat, content) => onAddCoachMemory?.(cat, content, 'user')}
+          onRemoveMemory={(id) => onRemoveCoachMemory?.(id)}
+          onClearAllMemories={() => onClearCoachMemories?.()}
+          onClose={() => setMemoryPanelOpen(false)}
+        />
       </div>
     );
   }
@@ -1145,7 +1310,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
             {messages.length > 0 && (
               <button
                 type="button"
-                onClick={() => setMessages([])}
+                onClick={handleClearChat}
                 className="btn-tactile rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                 aria-label="Sohbeti temizle"
               >
@@ -1289,6 +1454,17 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
           </div>
         </div>
       </div>
+
+      <CoachMemoryPanel
+        open={memoryPanelOpen}
+        memories={coachMemories}
+        conversationDigest={digestMeta?.summary ?? ''}
+        totalArchivedMessages={messages.length}
+        onAddMemory={(cat, content) => onAddCoachMemory?.(cat, content, 'user')}
+        onRemoveMemory={(id) => onRemoveCoachMemory?.(id)}
+        onClearAllMemories={() => onClearCoachMemories?.()}
+        onClose={() => setMemoryPanelOpen(false)}
+      />
     </div>
   );
 };

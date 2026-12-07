@@ -1001,9 +1001,11 @@ app.post('/api/ai/coach', async (req: Request, res: Response) => {
     clampString(req.body?.todayISO, 20) ||
     new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
   const nowTimeHM = clampString(req.body?.nowTimeHM, 10);
+  const coachMemories = clampStringList(req.body?.coachMemories, 60, 260);
+  const conversationDigest = clampString(req.body?.conversationDigest, 3200);
   const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 56000);
 
-  const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-10) : [];
+  const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-16) : [];
   const contents: Array<{ role: 'user' | 'model'; parts: ContentPart[] }> = [];
 
   for (const item of rawHistory) {
@@ -1039,6 +1041,14 @@ TEMEL KOÇLUK & TEŞHİS PRENSİPLERİN:
 GÖRSELLER:
 - Kullanıcı sohbete defter notu, tablo, şema veya soru fotoğrafı iliştirdiyse içeriğini doğrudan okuyup adayın diğer çalışma verileriyle ilişkilendir.
 
+KALICI ÖĞRENCİ BELLEĞİ (CHATGPT MEMORY MANTIĞI):
+- Sana iletilen [KALICI ÖĞRENCİ BELLEĞİ] ve [ÖNCEKİ KONUŞMALARIN ÖZETİ] kısımlarını HER ZAMAN dikkate al ve önceki tercihleri/kuralları asla unutma.
+- Eğer aday BU MESAJDA ileriki planlamalar ve koçluk için kalıcı olarak hatırlanması gereken yeni bir kişisel kural, uyanma/çalışma saati alışkanlığı, çalışma stratejisi, kronik zayıflık veya hedef paylaştıysa (ve [KALICI ÖĞRENCİ BELLEĞİ] listesinde zaten yoksa), cevabının EN SONUNA şu bloğu ekle:
+<<<BELLEK_EKLE>>>
+[{"category": "habit|strategy|weakness|goal|rule", "content": "Tek cümlelik net kalıcı kural"}]
+<<<BITIS>>>
+- Sadece gerçekten uzun vadede kalıcı bilgiler için ekle (günlük sıradan selamlamalar veya geçici işlemler için \`<<<BELLEK_EKLE>>>\` EKLEME).
+
 TAKVİM YAZMA YETKİSİ (ÇOK ÖNEMLİ):
 - Sen bu kokpit uygulamasının takvimine kullanıcı onayıyla doğrudan kayıt ekleyebilen entegre koçsun!
 - Aday senden "takvime ekle", "takvime gir", "Cumartesi gününe şunu koy", "yarınki programa ekle", "benim yerime planı oluştur ve takvime yaz" gibi bir işlem istediğinde ASLA "ben yapay zeka modeliyim, takvime erişimim yok / yapamam" DEME!
@@ -1055,6 +1065,13 @@ TAKVİM YAZMA YETKİSİ (ÇOK ÖNEMLİ):
 
   const telemetry = `[CANLI KOKPİT ÖZETİ]
 - Bugünün Tarihi: ${todayISO}${todayWeekday ? ` (${todayWeekday})` : ''}${nowTimeHM ? ` · Yerel Saat: ${nowTimeHM}` : ''}
+${
+  coachMemories.length > 0
+    ? `- [KALICI ÖĞRENCİ BELLEĞİ — ASLA UNUTMA]:\n${coachMemories.map((m) => `  • ${m}`).join('\n')}`
+    : '- [KALICI ÖĞRENCİ BELLEĞİ]: Henüz kayıtlı özel kural yok'
+}${
+  conversationDigest ? `\n- [ÖNCEKİ KONUŞMALARIN ÖZETİ]:\n  ${conversationDigest}` : ''
+}
 - Kalan Gün: ALES/1 ${alesDaysLeft} gün (%${alesPercent}) | MEB-AGS-P1 ${agsDaysLeft} gün (%${agsWeightedPercent})
 - Ortak Temel Tamamlama: %${phase1Percent}
 - Ders Durumu:
@@ -1097,6 +1114,149 @@ ${recentLogsSummary.map((l) => `  • ${l}`).join('\n') || '  • Henüz kayıt 
       thinkingLevel
     );
     res.json({ ok: true, data: text, usedModel, thinkingLevel });
+  } catch (err) {
+    const mapped = classifyGeminiError(err, model);
+    res.status(mapped.status).json({ ok: false, code: mapped.code, message: mapped.message });
+  }
+});
+
+app.post('/api/ai/summarize-coach-history', async (req: Request, res: Response) => {
+  const ai = getAiClient(req);
+  if (!ai) {
+    res.status(401).json({ ok: false, code: 'NO_API_KEY', message: NO_KEY_MESSAGE });
+    return;
+  }
+
+  const previousDigest = clampString(req.body?.previousDigest, 2500);
+  const rawTurns = Array.isArray(req.body?.turns) ? req.body.turns.slice(0, 24) : [];
+  const model = getModelName(req.body?.model);
+
+  const lines: string[] = [];
+  for (const t of rawTurns) {
+    if (t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string') {
+      const txt = t.text.trim().slice(0, 600);
+      if (txt) {
+        lines.push(`${t.role === 'user' ? 'Öğrenci' : 'Koç'}: ${txt}`);
+      }
+    }
+  }
+
+  if (lines.length === 0) {
+    res.json({ ok: true, data: previousDigest, usedModel: model });
+    return;
+  }
+
+  const systemInstruction = `Sen sınav koçu konuşma hafızası sıkıştırıcısısın.
+Önceki konuşma özetini (varsa) ve yeni eklenen konuşma mesajlarını birleştirip en fazla 12-15 satırda yoğun, bilgi kaybı olmayan bir Türkçe konuşma özeti üret.
+Alınan kararları, tespit edilen hataları, öğrencinin tercihlerini ve konuşulan dersleri net yaz; gereksiz selamlaşmaları çıkar.`;
+
+  const prompt = `${previousDigest ? `MEVCUT KONUŞMA ÖZETİ:\n${previousDigest}\n\n` : ''}ARŞİVE EKLENECEK KONUŞMALAR:\n${lines.join('\n')}`;
+
+  try {
+    const { text, usedModel } = await generateTextWithFallback(
+      ai,
+      model,
+      prompt,
+      systemInstruction,
+      ThinkingLevel.LOW
+    );
+    res.json({ ok: true, data: text.trim().slice(0, 3000), usedModel });
+  } catch (err) {
+    const mapped = classifyGeminiError(err, model);
+    res.status(mapped.status).json({ ok: false, code: mapped.code, message: mapped.message });
+  }
+});
+
+app.post('/api/ai/daily-briefing', async (req: Request, res: Response) => {
+  const ai = getAiClient(req);
+  if (!ai) {
+    res.status(401).json({ ok: false, code: 'NO_API_KEY', message: NO_KEY_MESSAGE });
+    return;
+  }
+
+  const model = getModelName(req.body?.model);
+  const todayISO =
+    clampString(req.body?.todayISO, 20) ||
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
+  const nowTimeHM = clampString(req.body?.nowTimeHM, 10);
+  const coachMemories = clampStringList(req.body?.coachMemories, 60, 240);
+  const diagnosticLines = clampStringList(req.body?.diagnosticLines, 12, 240);
+  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 48000);
+
+  const systemInstruction = `Sen adayın masaüstü kokpitini her açtığında ona o anki en net, gerçekçi ve teşhis odaklı Günlük Koç Brifingini veren kişisel ALES & MEB-AGS Koçusun.
+KURALLAR:
+1. Asla genel motivasyon klişesi yazma; adayın gerçek sürelerine, test eksiklerine, geciken tekrarlarına, kalıcı belleğine, not/fotoğraf eksiklerine ve PDF yanlış defterine dayan.
+2. JSON formatında yanıt ver:
+   - "headline": 5-10 kelimelik vurucu brifing başlığı
+   - "summary": 2-4 cümlelik net durum + tespit edilen ana risk/eksik yorumu (Türkçe)
+   - "actionItems": tam olarak 3-4 adet somut, hemen uygulanabilir tek satırlık bugün/yarın adımı dizisi.`;
+
+  const prompt = `Tarih: ${todayISO}${nowTimeHM ? ` · Saat: ${nowTimeHM}` : ''}
+${
+  coachMemories.length > 0
+    ? `\nKalıcı Öğrenci Belleği:\n${coachMemories.map((m) => `- ${m}`).join('\n')}`
+    : ''
+}
+${
+  diagnosticLines.length > 0
+    ? `\nOtomatik Tespit Edilen Kritik Bulgular:\n${diagnosticLines.map((d) => `- ${d}`).join('\n')}`
+    : ''
+}
+${fullCockpitContext ? `\n\n[DETAYLI KOKPİT BAĞLAMI]\n${fullCockpitContext}` : ''}`;
+
+  const thinkingLevel = getResolvedThinkingLevel(req, ThinkingLevel.LOW);
+
+  try {
+    const result = await generateWithFallback(ai, model, prompt, {
+      systemInstruction,
+      thinkingLevel,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          headline: { type: Type.STRING },
+          summary: { type: Type.STRING },
+          actionItems: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+        },
+        required: ['headline', 'summary', 'actionItems'],
+      },
+    });
+
+    const cleaned = result.text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    let headline = 'Bugünün Koç Brifingi';
+    let summary = result.text.trim().slice(0, 1200);
+    let actionItems: string[] = [];
+    try {
+      const match = cleaned.match(/\{[\s\S]*\}/);
+      const parsed = JSON.parse(match ? match[0] : cleaned) as {
+        headline?: string;
+        summary?: string;
+        actionItems?: unknown;
+      };
+      if (typeof parsed.headline === 'string' && parsed.headline.trim()) {
+        headline = parsed.headline.trim().slice(0, 140);
+      }
+      if (typeof parsed.summary === 'string' && parsed.summary.trim()) {
+        summary = parsed.summary.trim().slice(0, 1600);
+      }
+      if (Array.isArray(parsed.actionItems)) {
+        actionItems = parsed.actionItems
+          .filter((x): x is string => typeof x === 'string' && Boolean(x.trim()))
+          .map((x) => x.trim().slice(0, 220))
+          .slice(0, 5);
+      }
+    } catch {
+      // keep raw fallback
+    }
+
+    res.json({
+      ok: true,
+      data: { headline, summary, actionItems },
+      usedModel: result.usedModel,
+      thinkingLevel,
+    });
   } catch (err) {
     const mapped = classifyGeminiError(err, model);
     res.status(mapped.status).json({ ok: false, code: mapped.code, message: mapped.message });

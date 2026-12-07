@@ -2,6 +2,7 @@ import {
   ActiveTimerState,
   ActivityEvent,
   AppSettings,
+  CoachMemoryItem,
   CurriculumData,
   CurriculumTopic,
   PdfWorkspaceSnapshot,
@@ -40,6 +41,8 @@ export interface FullCockpitContextInput {
   recentActivities?: ActivityEvent[];
   noteImages?: TopicNoteImage[];
   pdfWorkspace?: PdfWorkspaceSnapshot | null;
+  coachMemories?: CoachMemoryItem[];
+  conversationDigest?: string;
   timer?: ActiveTimerState;
   elapsedTimerSeconds?: number;
   settings: AppSettings;
@@ -57,6 +60,7 @@ export interface FullCockpitContextStats {
   unnotedStudiedTopicsCount: number;
   noteImagesCount: number;
   pdfUnlearnedWrongCount: number;
+  coachMemoriesCount: number;
   testRecordsCount: number;
   logsCount: number;
   weeklyPlansCount: number;
@@ -141,6 +145,8 @@ export function buildFullCockpitContext(
     recentActivities = [],
     noteImages = [],
     pdfWorkspace = null,
+    coachMemories = [],
+    conversationDigest = '',
     timer,
     elapsedTimerSeconds = 0,
     settings,
@@ -272,6 +278,18 @@ export function buildFullCockpitContext(
       `- Odak Süreleri: Bugün ${formatDuration(todaySeconds)} | Son 7 gün ${formatDuration(last7DaysSeconds)} | Tüm zamanlar ${formatDuration(totalAllTimeSeconds)} (${logs.length} oturum)`,
     ].join('\n')
   );
+
+  // Kalıcı Koç Belleği & Özetlenmiş Geçmiş (Varsa)
+  if (coachMemories.length > 0 || conversationDigest.trim()) {
+    const memoryLines = [`### KALICI KOÇ BELLEĞİ & HAFIZA (${coachMemories.length} kalıcı kural)`];
+    for (const mem of coachMemories.slice(0, 60)) {
+      memoryLines.push(`- [${mem.category}] ${cleanInlineText(mem.content, 240)}`);
+    }
+    if (conversationDigest.trim()) {
+      memoryLines.push(`- **Önceki Konuşmaların Özeti:** ${cleanInlineText(conversationDigest, 2500)}`);
+    }
+    sections.push(memoryLines.join('\n'));
+  }
 
   // 2. Aktif Kronometre / Pomodoro
   if (timer?.topicId) {
@@ -593,6 +611,7 @@ export function buildFullCockpitContext(
       unnotedStudiedTopicsCount: unnotedStudiedTopicTitles.length,
       noteImagesCount: noteImages.length,
       pdfUnlearnedWrongCount: pdfWorkspace?.unlearnedWrongCount ?? 0,
+      coachMemoriesCount: coachMemories.length,
       testRecordsCount: testRecords.length,
       logsCount: logs.length,
       weeklyPlansCount: weeklyPlans.length,

@@ -361,3 +361,32 @@ test('buildFullCockpitContext formats activity timestamps in local date/time ins
   assert.match(result.contextText, /Yerel Saat: 00:44/);
   assert.ok(result.contextText.includes(expectedLocal));
 });
+
+test('buildFullCockpitContext includes persistent coachMemories and rolling conversationDigest near top', () => {
+  const result = buildFullCockpitContext({
+    curriculum: mockCurriculum,
+    progressMap: {},
+    logs: [],
+    testRecords: [],
+    weeklyPlans: [],
+    coachMemories: [
+      {
+        id: 'mem-1',
+        category: 'habit',
+        content: 'Saat 10:00 öncesi ders planlanmaz.',
+        source: 'user',
+        createdAt: '2026-12-08T00:00:00Z',
+        updatedAt: '2026-12-08T00:00:00Z',
+      },
+    ],
+    conversationDigest: 'Önceki görüşmede video durdur-çöz-izle yöntemine karar verildi.',
+    settings: mockSettings,
+    todayISO: '2026-12-08',
+    nowTimeHM: '01:00',
+  });
+
+  assert.equal(result.stats.coachMemoriesCount, 1);
+  assert.match(result.contextText, /KALICI KOÇ BELLEĞİ & HAFIZA \(1 kalıcı kural\)/);
+  assert.match(result.contextText, /Saat 10:00 öncesi ders planlanmaz/);
+  assert.match(result.contextText, /durdur-çöz-izle yöntemine karar verildi/);
+});

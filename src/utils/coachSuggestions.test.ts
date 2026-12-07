@@ -142,3 +142,22 @@ test('buildContextualCoachSuggestions personalizes starter questions from real n
   assert.ok(prompts.some((p) => p.includes('Sözcükte Anlam')));
   assert.ok(prompts.some((p) => p.includes('Paragrafta Anlam')));
 });
+
+test('parseCoachReplyWithSuggestions also extracts and strips <<<BELLEK_EKLE>>> memory drafts', () => {
+  const raw = `Tamamdır, planını saat 10:00 sonrasına göre kuruyorum.
+
+<<<BELLEK_EKLE>>>
+[{"category": "habit", "content": "Sabah 09:00-10:00 arası uyanır; program başlangıcı 10:00 sonrasıdır."}]
+<<<BITIS>>>
+
+<<<ONERI_SORULAR>>>
+["Bugünkü görevleri sırala", "Tarih testi öner"]
+<<<BITIS>>>`;
+
+  const parsed = parseCoachReplyWithSuggestions(raw);
+  assert.equal(parsed.replyText, 'Tamamdır, planını saat 10:00 sonrasına göre kuruyorum.');
+  assert.equal(parsed.memoryDrafts.length, 1);
+  assert.equal(parsed.memoryDrafts[0].category, 'habit');
+  assert.match(parsed.memoryDrafts[0].content, /10:00 sonrası/);
+  assert.deepEqual(parsed.suggestions, ['Bugünkü görevleri sırala', 'Tarih testi öner']);
+});

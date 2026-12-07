@@ -277,3 +277,46 @@ export interface FullBackupPayload {
   curriculum: CurriculumData;
   userState: UserAppState;
 }
+
+export type CoachMemoryCategory = 'habit' | 'strategy' | 'weakness' | 'goal' | 'rule';
+
+export interface CoachMemoryItem {
+  id: string;
+  category: CoachMemoryCategory;
+  content: string;
+  source: 'ai' | 'user';
+  createdAt: string; // ISO
+  updatedAt: string; // ISO
+}
+
+export interface CoachChatMessageRecord {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  imageCount?: number;
+  attachedNoteIds?: string[];
+  addedMemoryItems?: Array<{ id: string; content: string; category: CoachMemoryCategory }>;
+  suggestions?: string[];
+  pendingPlanBatch?: Array<Omit<WeeklyPlanItem, 'id' | 'createdAt'>>;
+  pendingPlanLabels?: string[];
+  calendarStatus?: 'pending' | 'approved' | 'dismissed';
+  calendarWarning?: string;
+  createdAt: string; // ISO
+}
+
+export interface CoachDigestMeta {
+  key: 'digest';
+  summary: string;
+  summarizedCount: number;
+  updatedAt: string;
+}
+
+export interface DailyBriefingCache {
+  key: 'dailyBriefing';
+  dateISO: string;
+  headline: string;
+  summary: string;
+  actionItems: string[];
+  usedModel: string;
+  generatedAt: string; // ISO
+}

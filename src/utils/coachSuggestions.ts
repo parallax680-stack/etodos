@@ -1,5 +1,6 @@
 import {
   ActivityEvent,
+  CoachMemoryCategory,
   CurriculumData,
   PdfWorkspaceSnapshot,
   StudyLogEntry,
@@ -11,12 +12,19 @@ import {
 import { addDaysISO, getTodayISO } from './dateUtils';
 import { isTopicCompleted } from './progressStats';
 
+export interface ParsedCoachMemoryDraft {
+  category: CoachMemoryCategory;
+  content: string;
+}
+
 export interface ParsedCoachReply {
   replyText: string;
   suggestions: string[];
+  memoryDrafts: ParsedCoachMemoryDraft[];
 }
 
 const START_MARKER = '<<<ONERI_SORULAR>>>';
+const MEMORY_START_MARKER = '<<<BELLEK_EKLE>>>';
 const END_MARKER = '<<<BITIS>>>';
 
 function sanitizeSuggestion(text: string): string {
@@ -44,29 +52,79 @@ function normalizeSuggestions(rawItems: unknown[]): string[] {
   return out;
 }
 
-/**
- * Extracts and strips the structured <<<ONERI_SORULAR>>> ... <<<BITIS>>> suggestion
- * block from an AI Coach response so the chat bubble stays clean Markdown while
- * exposing 3-4 one-click follow-up prompts.
- */
-export function parseCoachReplyWithSuggestions(rawText: string): ParsedCoachReply {
-  const input = (rawText ?? '').trim();
-  if (!input) return { replyText: '', suggestions: [] };
+const VALID_MEMORY_CATEGORIES = new Set<CoachMemoryCategory>([
+  'habit',
+  'strategy',
+  'weakness',
+  'goal',
+  'rule',
+]);
 
-  const startIdx = input.indexOf(START_MARKER);
+function extractDelimitedBlock(
+  input: string,
+  marker: string
+): { remaining: string; blockContent: string | null } {
+  const startIdx = input.indexOf(marker);
   if (startIdx === -1) {
-    return { replyText: input, suggestions: [] };
+    return { remaining: input, blockContent: null };
   }
-
-  const afterStart = input.slice(startIdx + START_MARKER.length);
+  const afterStart = input.slice(startIdx + marker.length);
   const endIdx = afterStart.indexOf(END_MARKER);
   const blockContent = (endIdx === -1 ? afterStart : afterStart.slice(0, endIdx)).trim();
   const trailing = endIdx === -1 ? '' : afterStart.slice(endIdx + END_MARKER.length).trim();
+  const remaining = [input.slice(0, startIdx).trim(), trailing].filter(Boolean).join('\n\n').trim();
+  return { remaining, blockContent };
+}
 
-  const replyText = [input.slice(0, startIdx).trim(), trailing].filter(Boolean).join('\n\n').trim();
-
-  // Strip optional markdown code fence around JSON
+function normalizeMemoryDrafts(blockContent: string | null): ParsedCoachMemoryDraft[] {
+  if (!blockContent) return [];
   const unfenced = blockContent
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    const parsed = JSON.parse(unfenced) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const out: ParsedCoachMemoryDraft[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as { category?: unknown; content?: unknown };
+      const content = typeof obj.content === 'string' ? obj.content.trim().slice(0, 240) : '';
+      if (content.length < 6) continue;
+      const category =
+        typeof obj.category === 'string' && VALID_MEMORY_CATEGORIES.has(obj.category as CoachMemoryCategory)
+          ? (obj.category as CoachMemoryCategory)
+          : 'rule';
+      out.push({ category, content });
+      if (out.length >= 4) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Extracts and strips structured <<<ONERI_SORULAR>>> and <<<BELLEK_EKLE>>> blocks
+ * from an AI Coach response so the chat bubble stays clean Markdown.
+ */
+export function parseCoachReplyWithSuggestions(rawText: string): ParsedCoachReply {
+  const input = (rawText ?? '').trim();
+  if (!input) return { replyText: '', suggestions: [], memoryDrafts: [] };
+
+  const memStep = extractDelimitedBlock(input, MEMORY_START_MARKER);
+  const memoryDrafts = normalizeMemoryDrafts(memStep.blockContent);
+
+  const suggStep = extractDelimitedBlock(memStep.remaining, START_MARKER);
+  if (!suggStep.blockContent) {
+    return {
+      replyText: suggStep.remaining || input,
+      suggestions: [],
+      memoryDrafts,
+    };
+  }
+
+  const unfenced = suggStep.blockContent
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
@@ -78,7 +136,6 @@ export function parseCoachReplyWithSuggestions(rawText: string): ParsedCoachRepl
       suggestions = normalizeSuggestions(parsed);
     }
   } catch {
-    // Fallback: extract bracketed array or split lines
     const arrMatch = unfenced.match(/\[[\s\S]*\]/);
     if (arrMatch) {
       try {
@@ -87,7 +144,7 @@ export function parseCoachReplyWithSuggestions(rawText: string): ParsedCoachRepl
           suggestions = normalizeSuggestions(parsed);
         }
       } catch {
-        // fall through to line split
+        // fall through
       }
     }
     if (suggestions.length === 0) {
@@ -96,8 +153,9 @@ export function parseCoachReplyWithSuggestions(rawText: string): ParsedCoachRepl
   }
 
   return {
-    replyText: replyText || input,
+    replyText: suggStep.remaining || input,
     suggestions,
+    memoryDrafts,
   };
 }
 

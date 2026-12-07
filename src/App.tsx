@@ -51,6 +51,7 @@ export function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [aiCoachOpen, setAiCoachOpen] = useState(false);
+  const [pendingCoachPrompt, setPendingCoachPrompt] = useState<string | null>(null);
   const [focusStudioOpen, setFocusStudioOpen] = useState(false);
   const [pdfFullscreen, setPdfFullscreen] = useState(false);
   const [pdfWorkspaceSnapshot, setPdfWorkspaceSnapshot] = useState<PdfWorkspaceSnapshot | null>(null);
@@ -388,6 +389,11 @@ export function App() {
               logs={store.userState.logs}
               testRecords={store.userState.testRecords}
               weeklyPlans={store.userState.weeklyPlans}
+              weeklyDayConfigs={store.userState.weeklyDayConfigs}
+              recentActivities={store.recentActivities}
+              noteImages={store.noteImages}
+              pdfWorkspace={pdfWorkspaceSnapshot}
+              coachMemories={store.coachMemories}
               settings={store.userState.settings}
               alesDays={alesDays}
               agsDays={agsDays}
@@ -407,6 +413,10 @@ export function App() {
               onToggleWeeklyReview={store.toggleTopicReview}
               onSelectTopic={(t) => setSelectedTopicId(t.id)}
               onNavigateTab={setActiveTab}
+              onLaunchCoachPrompt={(prompt) => {
+                setPendingCoachPrompt(prompt);
+                setActiveTab('ai_coach');
+              }}
               onApiError={(msg) => store.updateSettings({ lastApiError: msg })}
             />
           )}
@@ -424,6 +434,12 @@ export function App() {
               recentActivities={store.recentActivities}
               noteImages={store.noteImages}
               pdfWorkspace={pdfWorkspaceSnapshot}
+              coachMemories={store.coachMemories}
+              onAddCoachMemory={store.addCoachMemory}
+              onRemoveCoachMemory={store.removeCoachMemory}
+              onClearCoachMemories={store.clearCoachMemories}
+              pendingPrompt={pendingCoachPrompt}
+              onConsumePendingPrompt={() => setPendingCoachPrompt(null)}
               timer={store.userState.timer}
               elapsedTimerSeconds={store.getElapsedTimerSeconds()}
               settings={store.userState.settings}
@@ -605,6 +621,10 @@ export function App() {
         recentActivities={store.recentActivities}
         noteImages={store.noteImages}
         pdfWorkspace={pdfWorkspaceSnapshot}
+        coachMemories={store.coachMemories}
+        onAddCoachMemory={store.addCoachMemory}
+        onRemoveCoachMemory={store.removeCoachMemory}
+        onClearCoachMemories={store.clearCoachMemories}
         timer={store.userState.timer}
         elapsedTimerSeconds={store.getElapsedTimerSeconds()}
         settings={store.userState.settings}

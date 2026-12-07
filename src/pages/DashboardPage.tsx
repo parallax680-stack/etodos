@@ -19,15 +19,20 @@ import {
 } from 'lucide-react';
 import {
   ActiveTimerState,
+  ActivityEvent,
   AppSettings,
+  CoachMemoryItem,
   CurriculumData,
   CurriculumTopic,
   ExamPool,
   NavTab,
+  PdfWorkspaceSnapshot,
   StudyLogEntry,
+  TopicNoteImage,
   TopicProgress,
   TopicReviews,
   TopicTestRecord,
+  WeeklyDayConfig,
   WeeklyPlanItem,
 } from '../types';
 import {
@@ -42,6 +47,7 @@ import { computeTopicTestStats, getEndOfDayReviewItems, getRecommendedNextTopics
 import { calculateExamStats } from '../utils/progressStats';
 import { AnimatedTaskCheck } from '../components/AnimatedTaskCheck';
 import { QuestionPhotoAnalyzer } from '../components/QuestionPhotoAnalyzer';
+import { DailyCoachBriefingCard } from '../components/DailyCoachBriefingCard';
 
 interface DashboardPageProps {
   curriculum: CurriculumData;
@@ -49,6 +55,11 @@ interface DashboardPageProps {
   logs: StudyLogEntry[];
   testRecords: TopicTestRecord[];
   weeklyPlans: WeeklyPlanItem[];
+  weeklyDayConfigs?: Record<string, WeeklyDayConfig>;
+  recentActivities?: ActivityEvent[];
+  noteImages?: TopicNoteImage[];
+  pdfWorkspace?: PdfWorkspaceSnapshot | null;
+  coachMemories?: CoachMemoryItem[];
   settings: AppSettings;
   alesDays: number;
   agsDays: number;
@@ -66,6 +77,7 @@ interface DashboardPageProps {
   onToggleWeeklyReview: (topicId: string, stage: keyof TopicReviews) => void;
   onSelectTopic: (topic: CurriculumTopic) => void;
   onNavigateTab: (tab: NavTab) => void;
+  onLaunchCoachPrompt: (prompt: string) => void;
   onApiError: (msg: string | null) => void;
 }
 
@@ -94,6 +106,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   logs,
   testRecords,
   weeklyPlans,
+  weeklyDayConfigs = {},
+  recentActivities = [],
+  noteImages = [],
+  pdfWorkspace = null,
+  coachMemories = [],
   settings,
   alesPercent,
   agsPercent,
@@ -109,6 +126,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onToggleWeeklyReview,
   onSelectTopic,
   onNavigateTab,
+  onLaunchCoachPrompt,
   onApiError,
 }) => {
   const todayISO = getTodayISO();
@@ -452,6 +470,27 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </span>
         </div>
       </section>
+
+      {/* 1.5. PROACTIVE DESKTOP COACH BRIEFING & ERROR DETECTOR */}
+      <DailyCoachBriefingCard
+        curriculum={curriculum}
+        progressMap={progressMap}
+        logs={logs}
+        testRecords={testRecords}
+        weeklyPlans={weeklyPlans}
+        weeklyDayConfigs={weeklyDayConfigs}
+        recentActivities={recentActivities}
+        noteImages={noteImages}
+        pdfWorkspace={pdfWorkspace}
+        coachMemories={coachMemories}
+        timer={timer}
+        elapsedSeconds={elapsedSeconds}
+        settings={settings}
+        onSelectTopic={onSelectTopic}
+        onNavigateTab={onNavigateTab}
+        onLaunchCoachPrompt={onLaunchCoachPrompt}
+        onApiError={onApiError}
+      />
 
       {/* 2. ELERA MIDDLE BENTO: Live Today Table (7) + Weekly Bar Chart (5) */}
       <div className="grid min-w-0 gap-5 lg:grid-cols-12">
