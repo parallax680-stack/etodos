@@ -997,7 +997,10 @@ app.post('/api/ai/coach', async (req: Request, res: Response) => {
   const tomorrowPlanTopics = clampStringList(req.body?.tomorrowPlanTopics, 12, 160);
   const recentLogsSummary = clampStringList(req.body?.recentLogsSummary, 8, 180);
   const curriculumTopics = clampStringList(req.body?.curriculumTopics, 80, 140);
-  const todayISO = clampString(req.body?.todayISO, 20) || new Date().toISOString().slice(0, 10);
+  const todayISO =
+    clampString(req.body?.todayISO, 20) ||
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
+  const nowTimeHM = clampString(req.body?.nowTimeHM, 10);
   const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 56000);
 
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-10) : [];
@@ -1051,7 +1054,7 @@ TAKVİM YAZMA YETKİSİ (ÇOK ÖNEMLİ):
   3. Eğer aday takvime/programa ekleme istemediyse sadece sohbet/brifing ediyorsa \`calendar-actions\` bloğu EKLEME.`;
 
   const telemetry = `[CANLI KOKPİT ÖZETİ]
-- Bugünün Tarihi: ${todayISO}${todayWeekday ? ` (${todayWeekday})` : ''}
+- Bugünün Tarihi: ${todayISO}${todayWeekday ? ` (${todayWeekday})` : ''}${nowTimeHM ? ` · Yerel Saat: ${nowTimeHM}` : ''}
 - Kalan Gün: ALES/1 ${alesDaysLeft} gün (%${alesPercent}) | MEB-AGS-P1 ${agsDaysLeft} gün (%${agsWeightedPercent})
 - Ortak Temel Tamamlama: %${phase1Percent}
 - Ders Durumu:

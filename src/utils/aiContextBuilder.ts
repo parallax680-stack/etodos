@@ -18,7 +18,9 @@ import {
   addDaysISO,
   daysUntil,
   formatDuration,
+  formatLocalDateTime,
   formatTurkishDate,
+  getLocalTimeHM,
   getTodayISO,
 } from './dateUtils';
 import {
@@ -42,6 +44,7 @@ export interface FullCockpitContextInput {
   elapsedTimerSeconds?: number;
   settings: AppSettings;
   todayISO?: string;
+  nowTimeHM?: string;
   maxChars?: number;
 }
 
@@ -153,6 +156,7 @@ export function buildFullCockpitContext(
   }
 
   const todayISO = input.todayISO ?? getTodayISO();
+  const nowTimeHM = input.nowTimeHM ?? getLocalTimeHM();
   const tomorrowISO = addDaysISO(todayISO, 1);
   const sevenDaysAgoISO = addDaysISO(todayISO, -6);
 
@@ -258,7 +262,7 @@ export function buildFullCockpitContext(
   sections.push(
     [
       '### 1. GENEL DURUM & SINAV TAKVİMİ',
-      `- Bugün: ${formatTurkishDate(todayISO)} (${todayISO})`,
+      `- Bugün: ${formatTurkishDate(todayISO)} (${todayISO}) · Yerel Saat: ${nowTimeHM}`,
       `- ALES/1: ${settings.alesDate} (${daysUntil(settings.alesDate)} gün kaldı) · Tamamlama: %${stats.alesPercent}`,
       `- MEB-AGS-P1: ${settings.agsDate} (${daysUntil(settings.agsDate)} gün kaldı) · Ağırlıklı Tamamlama: %${stats.agsWeightedPercent}`,
       `- ÖABT Durumu: ${settings.oabtEnabled ? `Açık (${settings.oabtBranchName || 'Branş'})` : 'Kapalı (ÖABT yok)'}`,
@@ -565,7 +569,7 @@ export function buildFullCockpitContext(
       `### 10. SON UYGULAMA İŞLEMLERİ — CANLI AKTİVİTE AKIŞI (Son ${Math.min(recentActivities.length, 40)} işlem)`,
     ];
     for (const act of recentActivities.slice(0, 40)) {
-      const dt = act.timestamp.replace('T', ' ').slice(0, 16);
+      const dt = formatLocalDateTime(act.timestamp);
       activityLines.push(`- ${dt} · ${cleanInlineText(act.summary, 200)}`);
     }
     sections.push(activityLines.join('\n'));

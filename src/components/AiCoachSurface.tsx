@@ -47,6 +47,7 @@ import {
   daysUntil,
   formatDuration,
   formatTurkishDate,
+  getLocalTimeHM,
   getMondayOfWeekISO,
   getTodayISO,
 } from '../utils/dateUtils';
@@ -295,6 +296,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showContextPreview, setShowContextPreview] = useState(false);
+  const [clockMinuteTick, setClockMinuteTick] = useState<number>(() => Math.floor(Date.now() / 60000));
   const [showImagePicker, setShowImagePicker] = useState(false);
   const [selectedNoteImageIds, setSelectedNoteImageIds] = useState<string[]>([]);
   const [uploadedImages, setUploadedImages] = useState<PreparedQuestionImage[]>([]);
@@ -324,7 +326,15 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, loading]);
 
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setClockMinuteTick(Math.floor(Date.now() / 60000));
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const todayISO = getTodayISO();
+  const nowTimeHM = getLocalTimeHM();
 
   const fullContext = useMemo(
     () =>
@@ -342,6 +352,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         elapsedTimerSeconds,
         settings,
         todayISO,
+        nowTimeHM,
       }),
     [
       curriculum,
@@ -357,6 +368,8 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       elapsedTimerSeconds,
       settings,
       todayISO,
+      nowTimeHM,
+      clockMinuteTick,
     ]
   );
 
@@ -510,6 +523,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
     setLoading(true);
 
     const freshTodayISO = getTodayISO();
+    const freshTimeHM = getLocalTimeHM();
     const freshContext = buildFullCockpitContext({
       curriculum,
       progressMap,
@@ -524,6 +538,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       elapsedTimerSeconds,
       settings,
       todayISO: freshTodayISO,
+      nowTimeHM: freshTimeHM,
     });
 
     const res = await askStudyCoach(
@@ -543,6 +558,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         tomorrowPlanTopics,
         recentLogsSummary,
         todayISO: freshTodayISO,
+        nowTimeHM: freshTimeHM,
         curriculumTopics: visibleTopics.map((t) => t.title),
         fullCockpitContext: freshContext.contextText,
       },
@@ -812,7 +828,10 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
           <button
             type="button"
             data-testid="toggle-coach-context-preview"
-            onClick={() => setShowContextPreview((v) => !v)}
+            onClick={() => {
+              setClockMinuteTick(Math.floor(Date.now() / 60000));
+              setShowContextPreview((v) => !v);
+            }}
             className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/15 bg-white/8 px-2 py-1 text-[11px] font-medium hover:bg-white/15"
           >
             {showContextPreview ? (

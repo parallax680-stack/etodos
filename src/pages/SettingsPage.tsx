@@ -32,6 +32,7 @@ import {
   UserAppState,
 } from '../types';
 import { buildBackupPayload, DEFAULT_SETTINGS, validateBackupPayload } from '../utils/storage';
+import { getTodayISO } from '../utils/dateUtils';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useFirebaseAuth } from '../contexts/FirebaseContext';
@@ -178,7 +179,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ales-ags-kokpit-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `ales-ags-kokpit-yedek-${getTodayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setBackupMsg('Tüm verilerin JSON olarak indirildi.');

@@ -6,6 +6,25 @@ export function getTodayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
+export function getLocalTimeHM(baseDate: Date = new Date()): string {
+  const hh = String(baseDate.getHours()).padStart(2, '0');
+  const mm = String(baseDate.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function formatLocalDateTime(isoOrDate: string | Date): string {
+  const dt = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  if (Number.isNaN(dt.getTime())) {
+    return typeof isoOrDate === 'string' ? isoOrDate.replace('T', ' ').slice(0, 16) : '';
+  }
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d} ${hh}:${mm}`;
+}
+
 export function addDaysISO(baseISO: string, days: number): string {
   const [y, m, d] = baseISO.split('-').map(Number);
   const dt = new Date(y, m - 1, d);

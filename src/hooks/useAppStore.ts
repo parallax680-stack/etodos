@@ -894,7 +894,7 @@ export function useAppStore() {
         t.laps.length > 0 ? ` (${t.laps.length} tur)` : t.mode === 'pomodoro' ? ' (Pomodoro)' : '';
 
       const newLog: StudyLogEntry | null =
-        totalSec >= 5
+        totalSec >= 1
           ? {
               id: `log-${now}`,
               date: today,

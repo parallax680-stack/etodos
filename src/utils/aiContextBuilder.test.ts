@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildFullCockpitContext } from './aiContextBuilder';
+import { formatLocalDateTime } from './dateUtils';
 import {
   ActiveTimerState,
   AppSettings,
@@ -333,4 +334,30 @@ test('buildFullCockpitContext serializes topic note photo transcripts and PDF Ç
   assert.match(result.contextText, /ALES Sayısal Deneme 1: 16D 3Y 1B \(Net 15\.25\)/);
   assert.match(result.contextText, /Karahanlılar ile Gaznelileri karıştırdım/);
   assert.match(result.contextText, /Fön rüzgarı Rize ve Artvin kıyılarını ısıtır/);
+});
+
+test('buildFullCockpitContext formats activity timestamps in local date/time instead of raw UTC slice', () => {
+  const sampleUtcIso = '2026-12-07T21:44:00.000Z';
+  const expectedLocal = formatLocalDateTime(sampleUtcIso);
+  const result = buildFullCockpitContext({
+    curriculum: mockCurriculum,
+    progressMap: {},
+    logs: [],
+    testRecords: [],
+    weeklyPlans: [],
+    recentActivities: [
+      {
+        id: 'act-1',
+        timestamp: sampleUtcIso,
+        category: 'timer',
+        summary: 'Odak oturumu tamamlandı: Paragrafta Anlam (10 dk)',
+      },
+    ],
+    settings: mockSettings,
+    todayISO: '2026-12-08',
+    nowTimeHM: '00:44',
+  });
+
+  assert.match(result.contextText, /Yerel Saat: 00:44/);
+  assert.ok(result.contextText.includes(expectedLocal));
 });
