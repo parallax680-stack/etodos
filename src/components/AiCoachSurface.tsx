@@ -33,6 +33,7 @@ import {
   CurriculumData,
   CurriculumTopic,
   PdfWorkspaceSnapshot,
+  SolvedQuestionRecord,
   StudyLogEntry,
   TopicNoteImage,
   TopicProgress,
@@ -94,6 +95,7 @@ export interface AiCoachSharedProps {
   noteImages?: TopicNoteImage[];
   pdfWorkspace?: PdfWorkspaceSnapshot | null;
   coachMemories?: CoachMemoryItem[];
+  solvedQuestions?: SolvedQuestionRecord[];
   onAddCoachMemory?: (category: CoachMemoryCategory, content: string, source?: 'ai' | 'user') => CoachMemoryItem | null;
   onRemoveCoachMemory?: (id: string) => void;
   onClearCoachMemories?: () => void;
@@ -293,6 +295,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
   noteImages = [],
   pdfWorkspace = null,
   coachMemories = [],
+  solvedQuestions = [],
   onAddCoachMemory,
   onRemoveCoachMemory,
   onClearCoachMemories,
@@ -415,6 +418,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
         noteImages,
         pdfWorkspace,
         coachMemories,
+        solvedQuestions,
         conversationDigest: digestMeta?.summary ?? '',
         timer,
         elapsedTimerSeconds,
@@ -433,6 +437,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       noteImages,
       pdfWorkspace,
       coachMemories,
+      solvedQuestions,
       digestMeta?.summary,
       timer,
       elapsedTimerSeconds,
@@ -612,6 +617,7 @@ export const AiCoachSurface: React.FC<AiCoachSurfaceProps> = ({
       noteImages,
       pdfWorkspace,
       coachMemories,
+      solvedQuestions,
       conversationDigest: digestMeta?.summary ?? '',
       timer,
       elapsedTimerSeconds,

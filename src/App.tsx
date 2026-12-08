@@ -435,6 +435,7 @@ export function App() {
               noteImages={store.noteImages}
               pdfWorkspace={pdfWorkspaceSnapshot}
               coachMemories={store.coachMemories}
+              solvedQuestions={store.solvedQuestions}
               onAddCoachMemory={store.addCoachMemory}
               onRemoveCoachMemory={store.removeCoachMemory}
               onClearCoachMemories={store.clearCoachMemories}
@@ -622,6 +623,7 @@ export function App() {
         noteImages={store.noteImages}
         pdfWorkspace={pdfWorkspaceSnapshot}
         coachMemories={store.coachMemories}
+        solvedQuestions={store.solvedQuestions}
         onAddCoachMemory={store.addCoachMemory}
         onRemoveCoachMemory={store.removeCoachMemory}
         onClearCoachMemories={store.clearCoachMemories}

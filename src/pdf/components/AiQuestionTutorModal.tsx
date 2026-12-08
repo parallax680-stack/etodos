@@ -22,6 +22,8 @@ import {
   X,
 } from 'lucide-react';
 import type { AnswerOption, NormalizedRect } from '../types/models';
+import type { SolvedQuestionRecord } from '../../types';
+import { saveSolvedQuestion } from '../../services/solvedQuestionStore';
 import {
   QUICK_AI_MODEL_PRESETS,
   buildAiHeaders,
@@ -58,6 +60,7 @@ export interface AiQuestionTutorModalProps {
   rect: NormalizedRect;
   imageDataUrl: string;
   subject: string;
+  pdfTitle?: string;
   onClose: () => void;
   onCopyImage: () => void;
   onDownloadImage: () => void;
@@ -80,6 +83,7 @@ export const AiQuestionTutorModal: React.FC<AiQuestionTutorModalProps> = ({
   rect,
   imageDataUrl,
   subject,
+  pdfTitle,
   onClose,
   onCopyImage,
   onDownloadImage,
@@ -115,6 +119,7 @@ export const AiQuestionTutorModal: React.FC<AiQuestionTutorModalProps> = ({
   const solveAbortRef = useRef<AbortController | null>(null);
   const followUpAbortRef = useRef<AbortController | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const archiveRecordRef = useRef<SolvedQuestionRecord | null>(null);
 
   const solutionContext = useMemo(
     () => (solution ? buildAiSolutionContextSummary(solution) : ''),
@@ -184,6 +189,22 @@ export const AiQuestionTutorModal: React.FC<AiQuestionTutorModalProps> = ({
 
         if (!controller.signal.aborted) {
           setSolution(parsed);
+          const nowISO = new Date().toISOString();
+          const archiveRecord: SolvedQuestionRecord = {
+            id: `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            source: 'pdf',
+            subject: subject || 'PDF Sorusu',
+            topicTitle: parsed.topicTitle || undefined,
+            pdfTitle: pdfTitle || undefined,
+            page,
+            imageDataUrl,
+            correctAnswer: parsed.finalAnswerLetter || parsed.finalAnswer || undefined,
+            explanation: buildAiSolutionContextSummary(parsed),
+            createdAt: nowISO,
+            updatedAt: nowISO,
+          };
+          archiveRecordRef.current = archiveRecord;
+          void saveSolvedQuestion(archiveRecord);
           if (payload.usedModel) {
             setUsedModelInfo(
               payload.thinkingLevel
@@ -210,7 +231,7 @@ export const AiQuestionTutorModal: React.FC<AiQuestionTutorModalProps> = ({
         }
       }
     },
-    [imageDataUrl, selectedModel, subject, useGoogleSearch]
+    [imageDataUrl, page, pdfTitle, selectedModel, subject, useGoogleSearch]
   );
 
   const handleOpenInGoogleAiMode = async () => {
@@ -318,15 +339,30 @@ export const AiQuestionTutorModal: React.FC<AiQuestionTutorModalProps> = ({
         }
 
         if (!controller.signal.aborted) {
+          const modelReplyText = payload.answer!.trim();
           setFollowUpMessages((prev) => [
             ...prev,
             {
               id: `m-${Date.now()}`,
               role: 'model',
-              text: payload.answer!.trim(),
+              text: modelReplyText,
               sources: Array.isArray(payload.groundingSources) ? payload.groundingSources : undefined,
             },
           ]);
+          if (archiveRecordRef.current) {
+            const nextFollowUps = [
+              ...priorHistory,
+              { role: 'user' as const, text: question },
+              { role: 'model' as const, text: modelReplyText },
+            ];
+            const updatedRecord: SolvedQuestionRecord = {
+              ...archiveRecordRef.current,
+              followUps: nextFollowUps,
+              updatedAt: new Date().toISOString(),
+            };
+            archiveRecordRef.current = updatedRecord;
+            void saveSolvedQuestion(updatedRecord);
+          }
           scrollToBottom();
         }
       } catch (err) {

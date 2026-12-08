@@ -390,3 +390,40 @@ test('buildFullCockpitContext includes persistent coachMemories and rolling conv
   assert.match(result.contextText, /Saat 10:00 öncesi ders planlanmaz/);
   assert.match(result.contextText, /durdur-çöz-izle yöntemine karar verildi/);
 });
+
+test('buildFullCockpitContext injects compact solvedQuestions summary without leaking base64 image data', () => {
+  const solvedQuestions = Array.from({ length: 16 }, (_, idx) => ({
+    id: `sq-${idx}`,
+    source: (idx % 2 === 0 ? 'photo' : 'pdf') as 'photo' | 'pdf',
+    subject: idx % 2 === 0 ? 'Sözel Yetenek' : 'Sayısal Yetenek',
+    topicTitle: `Konu ${idx}`,
+    page: idx % 2 === 1 ? idx + 1 : undefined,
+    imageDataUrl: `data:image/webp;base64,${'A'.repeat(2000)}`,
+    correctAnswer: 'C',
+    explanation: `Adım 1: Sorunun kökü analiz edildi (${idx}). ` + 'Detay '.repeat(40),
+    createdAt: `2026-12-08T${String(idx).padStart(2, '0')}:10:00Z`,
+    updatedAt: `2026-12-08T${String(idx).padStart(2, '0')}:10:00Z`,
+  }));
+
+  const result = buildFullCockpitContext({
+    curriculum: mockCurriculum,
+    progressMap: {},
+    logs: [],
+    testRecords: [],
+    weeklyPlans: [],
+    solvedQuestions,
+    settings: mockSettings,
+    todayISO: '2026-12-08',
+    nowTimeHM: '20:30',
+  });
+
+  assert.equal(result.stats.solvedQuestionsCount, 16);
+  assert.match(result.contextText, /AI İLE ÇÖZÜLEN SORULAR ARŞİVİ \(Toplam 16 soru/);
+  assert.match(result.contextText, /Sayısal Yetenek: 8/);
+  assert.match(result.contextText, /Sözel Yetenek: 8/);
+  assert.doesNotMatch(result.contextText, /data:image\/webp;base64/);
+  // Latest items (15 down to 4) should appear, oldest (0) should be capped out of the 12-item preview
+  assert.match(result.contextText, /Konu 15/);
+  assert.doesNotMatch(result.contextText, /Konu 0\b/);
+  assert.equal(result.stats.truncated, false);
+});

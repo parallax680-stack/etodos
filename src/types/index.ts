@@ -320,3 +320,26 @@ export interface DailyBriefingCache {
   usedModel: string;
   generatedAt: string; // ISO
 }
+
+export type SolvedQuestionSource = 'photo' | 'pdf';
+
+export interface SolvedQuestionFollowUp {
+  role: 'user' | 'model';
+  text: string;
+}
+
+export interface SolvedQuestionRecord {
+  id: string;
+  source: SolvedQuestionSource;
+  subject: string;
+  topicTitle?: string;
+  pdfTitle?: string;
+  page?: number;
+  userQuestion?: string;
+  imageDataUrl?: string;
+  correctAnswer?: string;
+  explanation: string;
+  followUps?: SolvedQuestionFollowUp[];
+  createdAt: string; // ISO
+  updatedAt: string; // ISO
+}

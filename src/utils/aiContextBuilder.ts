@@ -6,6 +6,7 @@ import {
   CurriculumData,
   CurriculumTopic,
   PdfWorkspaceSnapshot,
+  SolvedQuestionRecord,
   StudyLogEntry,
   TopicNoteImage,
   TopicProgress,
@@ -42,6 +43,7 @@ export interface FullCockpitContextInput {
   noteImages?: TopicNoteImage[];
   pdfWorkspace?: PdfWorkspaceSnapshot | null;
   coachMemories?: CoachMemoryItem[];
+  solvedQuestions?: SolvedQuestionRecord[];
   conversationDigest?: string;
   timer?: ActiveTimerState;
   elapsedTimerSeconds?: number;
@@ -61,6 +63,7 @@ export interface FullCockpitContextStats {
   noteImagesCount: number;
   pdfUnlearnedWrongCount: number;
   coachMemoriesCount: number;
+  solvedQuestionsCount: number;
   testRecordsCount: number;
   logsCount: number;
   weeklyPlansCount: number;
@@ -146,6 +149,7 @@ export function buildFullCockpitContext(
     noteImages = [],
     pdfWorkspace = null,
     coachMemories = [],
+    solvedQuestions = [],
     conversationDigest = '',
     timer,
     elapsedTimerSeconds = 0,
@@ -593,6 +597,43 @@ export function buildFullCockpitContext(
     sections.push(activityLines.join('\n'));
   }
 
+  // 11. AI ÇÖZÜLEN SORULAR ARŞİVİ (Kompakt Özet — Kota Dostu)
+  if (solvedQuestions.length > 0) {
+    const sortedSolved = [...solvedQuestions].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
+    const subjectCounts = new Map<string, number>();
+    for (const q of sortedSolved) {
+      const key = cleanInlineText(q.subject || 'Genel', 50) || 'Genel';
+      subjectCounts.set(key, (subjectCounts.get(key) ?? 0) + 1);
+    }
+    const breakdown = Array.from(subjectCounts.entries())
+      .map(([subj, count]) => `${subj}: ${count}`)
+      .join(' · ');
+
+    const solvedLines = [
+      `### 11. AI İLE ÇÖZÜLEN SORULAR ARŞİVİ (Toplam ${sortedSolved.length} soru | ${breakdown} — Son ${Math.min(sortedSolved.length, 12)} özet)`,
+    ];
+    for (const q of sortedSolved.slice(0, 12)) {
+      const dt = formatLocalDateTime(q.createdAt);
+      const src = q.source === 'pdf' ? 'PDF' : 'Fotoğraf';
+      const topicPart = q.topicTitle ? ` / ${cleanInlineText(q.topicTitle, 55)}` : '';
+      const pagePart = q.page ? ` (s.${q.page})` : '';
+      const ansPart = q.correctAnswer ? ` | Doğru: ${cleanInlineText(q.correctAnswer, 20)}` : '';
+      const userQPart = q.userQuestion?.trim()
+        ? ` | Soru Notu: ${cleanInlineText(q.userQuestion, 70)}`
+        : '';
+      const summaryText = cleanInlineText(
+        q.explanation.replace(/[#*_`>\n]+/g, ' '),
+        170
+      );
+      solvedLines.push(
+        `- ${dt} · [${src}] ${cleanInlineText(q.subject || 'Genel', 45)}${topicPart}${pagePart}${ansPart}${userQPart} — ${summaryText}`
+      );
+    }
+    sections.push(solvedLines.join('\n'));
+  }
+
   let contextText = sections.join('\n\n');
   let truncated = false;
   if (contextText.length > maxChars) {
@@ -612,6 +653,7 @@ export function buildFullCockpitContext(
       noteImagesCount: noteImages.length,
       pdfUnlearnedWrongCount: pdfWorkspace?.unlearnedWrongCount ?? 0,
       coachMemoriesCount: coachMemories.length,
+      solvedQuestionsCount: solvedQuestions.length,
       testRecordsCount: testRecords.length,
       logsCount: logs.length,
       weeklyPlansCount: weeklyPlans.length,

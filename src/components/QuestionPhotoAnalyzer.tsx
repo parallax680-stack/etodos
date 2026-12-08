@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Sparkles, X, AlertCircle } from 'lucide-react';
+import { ImagePlus, Sparkles, X, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { CurriculumTopic } from '../types';
 import { PreparedQuestionImage, prepareQuestionImage } from '../utils/imageUtils';
 import { analyzeQuestionImage } from '../services/geminiService';
+import { saveSolvedQuestion } from '../services/solvedQuestionStore';
 import { MarkdownView } from './MarkdownView';
+import { SolvedQuestionsArchive } from './SolvedQuestionsArchive';
 
 interface QuestionPhotoAnalyzerProps {
   curriculumTopics: CurriculumTopic[];
@@ -21,6 +23,7 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -38,6 +41,7 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
 
     setError(null);
     setResult(null);
+    setSavedNotice(false);
     try {
       const prepared = await prepareQuestionImage(file);
       setImage((prev) => {
@@ -56,6 +60,7 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
     });
     setResult(null);
     setError(null);
+    setSavedNotice(false);
   };
 
   const handleAnalyze = async (e: React.FormEvent) => {
@@ -83,6 +88,26 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
     } else {
       onApiError?.(null);
       setResult(res.data);
+      const matchedTopic = curriculumTopics.find((t) =>
+        res.data.toLocaleLowerCase('tr').includes(t.title.toLocaleLowerCase('tr'))
+      );
+      const answerMatch = res.data.match(
+        /(?:Doğru\s*(?:Cevap|Şık|Seçenek)\s*[:\-–]?\s*\*{0,2})([A-E])\b/i
+      );
+      const nowISO = new Date().toISOString();
+      await saveSolvedQuestion({
+        id: `photo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        source: 'photo',
+        subject: matchedTopic?.title ?? 'Soru Fotoğrafı',
+        topicTitle: matchedTopic?.title,
+        userQuestion: questionText.trim() || undefined,
+        imageDataUrl: `data:${image.mimeType};base64,${image.data}`,
+        correctAnswer: answerMatch ? answerMatch[1].toUpperCase() : undefined,
+        explanation: res.data,
+        createdAt: nowISO,
+        updatedAt: nowISO,
+      });
+      setSavedNotice(true);
     }
   };
 
@@ -171,10 +196,18 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
       )}
 
       {result && (
-        <div className="rounded-xl border border-[#e4dac8] bg-[#f8f3e9] p-4 dark:border-[#302923] dark:bg-[#181411]">
+        <div className="space-y-2 rounded-xl border border-[#e4dac8] bg-[#f8f3e9] p-4 dark:border-[#302923] dark:bg-[#181411]">
+          {savedNotice && (
+            <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Çözüm & görsel arşive otomatik kaydedildi (AI Koç da görebilir)</span>
+            </div>
+          )}
           <MarkdownView content={result} />
         </div>
       )}
+
+      <SolvedQuestionsArchive />
     </div>
   );
 };

@@ -3725,6 +3725,7 @@ export const PdfReaderView: React.FC<PdfReaderViewProps> = ({
           rect={snapshotPreview.rect}
           imageDataUrl={snapshotPreview.dataUrl}
           subject={pdf.subject}
+          pdfTitle={pdf.title}
           onClose={() => {
             setShowAiTutorForSnapshot(false);
             setSnapshotPreview(null);

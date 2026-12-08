@@ -11,6 +11,7 @@ import {
   ExamPool,
   FullBackupPayload,
   PomodoroPhase,
+  SolvedQuestionRecord,
   StudyLogEntry,
   TimerMode,
   TopicAiMessage,
@@ -77,6 +78,13 @@ import {
   listCoachMemories,
   saveCoachMemory as saveLocalCoachMemory,
 } from '../services/coachMemoryStore';
+import {
+  clearAllSolvedQuestions,
+  deleteSolvedQuestion as deleteLocalSolvedQuestion,
+  listSolvedQuestions,
+  saveSolvedQuestion as saveLocalSolvedQuestion,
+  subscribeSolvedQuestionsChanged,
+} from '../services/solvedQuestionStore';
 
 export function useAppStore() {
   const { user, authReady, setSyncStatus, markSynced } = useFirebaseAuth();
@@ -87,6 +95,7 @@ export function useAppStore() {
   const [noteImages, setNoteImages] = useState<TopicNoteImage[]>([]);
   const [noteImagesCloudBlocked, setNoteImagesCloudBlocked] = useState(false);
   const [coachMemories, setCoachMemories] = useState<CoachMemoryItem[]>([]);
+  const [solvedQuestions, setSolvedQuestions] = useState<SolvedQuestionRecord[]>([]);
   const [tickNow, setTickNow] = useState<number>(() => Date.now());
   const [cloudError, setCloudError] = useState<Error | null>(null);
 
@@ -120,8 +129,18 @@ export function useAppStore() {
         setCoachMemories(rows);
       }
     });
+    const refreshSolved = () => {
+      void listSolvedQuestions().then((rows) => {
+        if (!cancelled) {
+          setSolvedQuestions(rows);
+        }
+      });
+    };
+    refreshSolved();
+    const unsubscribeSolved = subscribeSolvedQuestionsChanged(refreshSolved);
     return () => {
       cancelled = true;
+      unsubscribeSolved();
     };
   }, []);
 
@@ -1480,6 +1499,21 @@ export function useAppStore() {
     void clearAllCoachMemories();
   }, []);
 
+  const addSolvedQuestion = useCallback((record: SolvedQuestionRecord) => {
+    setSolvedQuestions((prev) => [record, ...prev.filter((r) => r.id !== record.id)]);
+    void saveLocalSolvedQuestion(record);
+  }, []);
+
+  const removeSolvedQuestion = useCallback((id: string) => {
+    setSolvedQuestions((prev) => prev.filter((r) => r.id !== id));
+    void deleteLocalSolvedQuestion(id);
+  }, []);
+
+  const clearSolvedQuestions = useCallback(() => {
+    setSolvedQuestions([]);
+    void clearAllSolvedQuestions();
+  }, []);
+
   const clearAllUserData = useCallback(() => {
     const nextTimer = DEFAULT_TIMER_STATE;
     setUserState((prev) => ({
@@ -1497,6 +1531,8 @@ export function useAppStore() {
     setCoachMemories([]);
     void clearAllCoachMemories();
     void clearAllCoachMessagesAndDigest();
+    setSolvedQuestions([]);
+    void clearAllSolvedQuestions();
     setRecentActivities([]);
     clearActivityLogStorage();
     if (activeUid) {
@@ -1516,6 +1552,7 @@ export function useAppStore() {
     noteImages,
     noteImagesCloudBlocked,
     coachMemories,
+    solvedQuestions,
     recordActivity,
     getElapsedTimerSeconds,
     updateSettings,
@@ -1533,6 +1570,9 @@ export function useAppStore() {
     addCoachMemory,
     removeCoachMemory,
     clearCoachMemories,
+    addSolvedQuestion,
+    removeSolvedQuestion,
+    clearSolvedQuestions,
     appendTopicChatMessages,
     clearTopicChatHistory,
     toggleSubtopic,
