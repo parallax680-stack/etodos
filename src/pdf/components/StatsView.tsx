@@ -128,6 +128,42 @@ export const StatsView: React.FC<StatsViewProps> = ({
     });
   }, [sortedAttempts]);
 
+  const branchNetBreakdown = useMemo(() => {
+    const map = new Map<
+      string,
+      { count: number; totalNet: number; bestNet: number; correct: number; wrong: number; blank: number }
+    >();
+    for (const att of sortedAttempts) {
+      const subj = att.subject || 'Genel';
+      const cur = map.get(subj) ?? {
+        count: 0,
+        totalNet: 0,
+        bestNet: -Infinity,
+        correct: 0,
+        wrong: 0,
+        blank: 0,
+      };
+      cur.count += 1;
+      cur.totalNet += att.netScore;
+      if (att.netScore > cur.bestNet) cur.bestNet = att.netScore;
+      cur.correct += att.correctCount;
+      cur.wrong += att.wrongCount;
+      cur.blank += att.blankCount;
+      map.set(subj, cur);
+    }
+    return Array.from(map.entries())
+      .map(([subject, s]) => ({
+        subject,
+        count: s.count,
+        avgNet: Math.round((s.totalNet / s.count) * 100) / 100,
+        bestNet: Math.round(s.bestNet * 100) / 100,
+        correct: s.correct,
+        wrong: s.wrong,
+        blank: s.blank,
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [sortedAttempts]);
+
   return (
     <div className="space-y-8">
       <div>
@@ -344,6 +380,48 @@ export const StatsView: React.FC<StatsViewProps> = ({
           )}
         </section>
       </div>
+
+      {/* Branş Bazlı PDF Net Özeti */}
+      {branchNetBreakdown.length > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+              Branş Bazlı PDF Net Özeti
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            {branchNetBreakdown.map((row) => (
+              <div
+                key={row.subject}
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                    {row.subject}
+                  </span>
+                  <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                    {row.count} test
+                  </span>
+                </div>
+                <div className="mt-2 flex items-baseline justify-between">
+                  <span className="font-mono text-lg font-bold text-slate-900 tabular-nums dark:text-white">
+                    {row.avgNet}{' '}
+                    <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                      ort. net
+                    </span>
+                  </span>
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    En iyi: {row.bestNet}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                  {row.correct}D · {row.wrong}Y · {row.blank}B
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

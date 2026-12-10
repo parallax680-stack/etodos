@@ -93,6 +93,7 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
   onOpenPdfTab,
 }) => {
   const [activePanel, setActivePanel] = useState<ActivePanel>('tests');
+  const [branchFilterId, setBranchFilterId] = useState<string>('all');
   const [pdfSummary, setPdfSummary] = useState<SyncedPdfBridgeData | null>(() => {
     try {
       const raw = localStorage.getItem(PDF_BRIDGE_STORAGE_KEY);
@@ -295,6 +296,53 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
       };
     });
   }, [visibleSubjects, visibleTopics, progressMap, logs, testRecords]);
+
+  const branchNetSummaries = useMemo(() => {
+    return visibleSubjects
+      .map((subj) => {
+        const subjTopicIds = new Set(
+          visibleTopics.filter((t) => t.subjectId === subj.id).map((t) => t.id)
+        );
+        const recs = testRecords.filter((r) => subjTopicIds.has(r.topicId));
+        if (recs.length === 0) return null;
+        let totalCorrect = 0;
+        let totalWrong = 0;
+        let totalBlank = 0;
+        let totalNet = 0;
+        let bestNet = -Infinity;
+        for (const r of recs) {
+          totalCorrect += r.correct;
+          totalWrong += r.wrong;
+          totalBlank += r.blank;
+          const net = r.correct - r.wrong / 4;
+          totalNet += net;
+          if (net > bestNet) bestNet = net;
+        }
+        const totalQuestions = totalCorrect + totalWrong + totalBlank;
+        const accuracyPct =
+          totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+        return {
+          subject: subj,
+          shortName: subj.name.split('(')[0].trim(),
+          testCount: recs.length,
+          avgNet: Math.round((totalNet / recs.length) * 100) / 100,
+          bestNet: Math.round(bestNet * 100) / 100,
+          totalCorrect,
+          totalWrong,
+          totalBlank,
+          accuracyPct,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [visibleSubjects, visibleTopics, testRecords]);
+
+  const filteredTrendRecords = useMemo(() => {
+    if (branchFilterId === 'all') return testRecords;
+    const subjTopicIds = new Set(
+      visibleTopics.filter((t) => t.subjectId === branchFilterId).map((t) => t.id)
+    );
+    return testRecords.filter((r) => subjTopicIds.has(r.topicId));
+  }, [branchFilterId, testRecords, visibleTopics]);
 
   const readinessScore = useMemo(() => {
     const totalDone = subjectAnalytics.reduce((a, b) => a + b.completed, 0);
@@ -666,12 +714,80 @@ export const JournalAnalyticsPage: React.FC<JournalAnalyticsPageProps> = ({
 
       {/* Minimalist Recharts Test Progression Chart */}
       <TestTrendChart
-        testRecords={testRecords}
+        testRecords={filteredTrendRecords}
         topicMap={topicMap}
         subjectMap={subjectMap}
         theme={settings.theme}
         onRequestAddTest={() => setActivePanel('tests')}
       />
+
+      {/* Branş / Ders Bazlı Net Özeti */}
+      {branchNetSummaries.length > 0 && (
+        <section className="coach-card space-y-3 p-4 sm:p-5" data-testid="branch-net-summary">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-editorial text-sm font-semibold text-[var(--ink)]">
+                Branş / Ders Bazlı Net Özeti
+              </h3>
+              <p className="text-[11px] text-[var(--muted)]">
+                Bir derse tıklayarak yukarıdaki net grafiğini o branşa göre filtreleyebilirsin.
+              </p>
+            </div>
+            {branchFilterId !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setBranchFilterId('all')}
+                className="rounded-lg border border-[var(--line)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--hover)]"
+              >
+                Tüm Branşları Göster
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {branchNetSummaries.map((b) => {
+              const isSelected = branchFilterId === b.subject.id;
+              return (
+                <button
+                  key={b.subject.id}
+                  type="button"
+                  onClick={() =>
+                    setBranchFilterId((prev) => (prev === b.subject.id ? 'all' : b.subject.id))
+                  }
+                  className={`rounded-xl border p-3 text-left transition ${
+                    isSelected
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/10'
+                      : 'border-[var(--line)] bg-[var(--bg)]/60 hover:border-[var(--accent)]/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-[var(--ink)]">
+                      {b.shortName}
+                    </span>
+                    <span className="shrink-0 rounded-md bg-[var(--card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--muted)]">
+                      {b.testCount} test
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-baseline justify-between gap-2">
+                    <span className="font-mono text-base font-bold text-[var(--ink)] tabular-nums">
+                      {b.avgNet} <span className="text-[10px] font-normal text-[var(--muted)]">ort. net</span>
+                    </span>
+                    <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                      En iyi: {b.bestNet}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-[var(--muted)] tabular-nums">
+                    <span>
+                      {b.totalCorrect}D · {b.totalWrong}Y · {b.totalBlank}B
+                    </span>
+                    <span>%{b.accuracyPct}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Horizontal Segmented Tab Bar (Replaces 5 Identical Launcher Cards) */}
       <div
