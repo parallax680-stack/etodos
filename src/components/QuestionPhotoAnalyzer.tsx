@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Sparkles, X, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { CurriculumTopic } from '../types';
+import { CurriculumTopic, SolvedQuestionRecord } from '../types';
 import { PreparedQuestionImage, prepareQuestionImage } from '../utils/imageUtils';
 import { analyzeQuestionImage } from '../services/geminiService';
 import { saveSolvedQuestion } from '../services/solvedQuestionStore';
 import { MarkdownView } from './MarkdownView';
 import { SolvedQuestionsArchive } from './SolvedQuestionsArchive';
+import {
+  formatSimilarQuestionSummary,
+  SimilarQuestionPanel,
+} from './SimilarQuestionPanel';
 
 interface QuestionPhotoAnalyzerProps {
   curriculumTopics: CurriculumTopic[];
@@ -24,6 +28,7 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [activeArchiveRecord, setActiveArchiveRecord] = useState<SolvedQuestionRecord | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -95,7 +100,7 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
         /(?:Doğru\s*(?:Cevap|Şık|Seçenek)\s*[:\-–]?\s*\*{0,2})([A-E])\b/i
       );
       const nowISO = new Date().toISOString();
-      await saveSolvedQuestion({
+      const record: SolvedQuestionRecord = {
         id: `photo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         source: 'photo',
         subject: matchedTopic?.title ?? 'Soru Fotoğrafı',
@@ -106,7 +111,9 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
         explanation: res.data,
         createdAt: nowISO,
         updatedAt: nowISO,
-      });
+      };
+      setActiveArchiveRecord(record);
+      await saveSolvedQuestion(record);
       setSavedNotice(true);
     }
   };
@@ -204,6 +211,27 @@ export const QuestionPhotoAnalyzer: React.FC<QuestionPhotoAnalyzerProps> = ({
             </div>
           )}
           <MarkdownView content={result} />
+          <SimilarQuestionPanel
+            key={activeArchiveRecord?.id ?? 'similar'}
+            imageBase64={image ? `data:${image.mimeType};base64,${image.data}` : undefined}
+            subject={activeArchiveRecord?.subject}
+            solutionContext={result}
+            model={model}
+            onGenerated={(simData) => {
+              if (!activeArchiveRecord) return;
+              const updated: SolvedQuestionRecord = {
+                ...activeArchiveRecord,
+                followUps: [
+                  ...(activeArchiveRecord.followUps ?? []),
+                  { role: 'user', text: 'Benzer ÖSYM Sorusu Üret' },
+                  { role: 'model', text: formatSimilarQuestionSummary(simData) },
+                ],
+                updatedAt: new Date().toISOString(),
+              };
+              setActiveArchiveRecord(updated);
+              void saveSolvedQuestion(updated);
+            }}
+          />
         </div>
       )}
 

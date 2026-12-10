@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { db, enqueueSync } from '../db/database';
+import { SolvedQuestionsArchive } from '../../components/SolvedQuestionsArchive';
 import type {
   AnswerOption,
   PdfMeta,
@@ -472,6 +473,10 @@ export const WrongNotebookView: React.FC<WrongNotebookViewProps> = ({
           })}
         </div>
       )}
+
+      <div className="pt-2">
+        <SolvedQuestionsArchive />
+      </div>
     </div>
   );
 };

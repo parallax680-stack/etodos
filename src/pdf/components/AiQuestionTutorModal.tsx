@@ -425,10 +425,35 @@ export const AiQuestionTutorModal: React.FC<AiQuestionTutorModalProps> = ({
       if (!res.ok || !payload.similar?.questionText) {
         throw new Error(payload.error || 'Benzer soru üretilemedi.');
       }
-      setSimilarData({
+      const normalizedSimilar: SimilarQuestionData = {
         ...payload.similar,
         diagramSvg: sanitizeInlineSvg(payload.similar.diagramSvg),
-      });
+      };
+      setSimilarData(normalizedSimilar);
+      if (archiveRecordRef.current) {
+        const optsText = normalizedSimilar.options
+          .map((o) => `${o.letter}) ${o.text}`)
+          .join('\n');
+        const simSummary = [
+          normalizedSimilar.questionText,
+          optsText,
+          `Doğru Cevap: ${normalizedSimilar.correctLetter}`,
+          normalizedSimilar.explanation ? `Çözüm: ${normalizedSimilar.explanation}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+        const updatedRecord: SolvedQuestionRecord = {
+          ...archiveRecordRef.current,
+          followUps: [
+            ...(archiveRecordRef.current.followUps ?? []),
+            { role: 'user', text: 'Benzer ÖSYM Sorusu Üret' },
+            { role: 'model', text: simSummary },
+          ],
+          updatedAt: new Date().toISOString(),
+        };
+        archiveRecordRef.current = updatedRecord;
+        void saveSolvedQuestion(updatedRecord);
+      }
       scrollToBottom();
     } catch (err) {
       setSimilarError(err instanceof Error ? err.message : 'Benzer soru üretilemedi.');
@@ -874,6 +899,13 @@ export const AiQuestionTutorModal: React.FC<AiQuestionTutorModalProps> = ({
                       {googleCopyNotice}
                     </div>
                   )}
+
+                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-[11px] font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Bu soru, cevabı ve anlatımıyla Çözülen Sorular Arşivi&apos;ne (ve AI Koç&apos;a) otomatik kaydedildi.
+                    </span>
+                  </div>
 
                   {/* Benzer ÖSYM Sorusu Üret */}
                   <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-800">
