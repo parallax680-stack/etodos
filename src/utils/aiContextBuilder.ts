@@ -78,7 +78,7 @@ export interface FullCockpitContextResult {
   stats: FullCockpitContextStats;
 }
 
-const DEFAULT_MAX_CHARS = 75_000;
+const DEFAULT_MAX_CHARS = 250_000;
 
 function scrubSensitiveTokens(text: string): string {
   return text.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[GİZLİ]');

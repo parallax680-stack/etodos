@@ -914,7 +914,7 @@ app.post('/api/ai/weekly-plan', async (req: Request, res: Response) => {
   const inProgressTopics = clampStringList(req.body?.inProgressTopics, 15, 160);
   const completedCount = Math.max(0, Number(req.body?.completedCount) || 0);
   const existingPlanSummary = clampString(req.body?.existingPlanSummary, 600);
-  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 56000);
+  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 250000);
   const model = getModelName(req.body?.model);
 
   const systemInstruction = `Sen 2027 ALES/1 (18 Nisan 2027) ve 2027 MEB-AGS-P1 (8 Mayıs 2027, ÖABT'siz) sınavlarına hazırlanan bir adayın uzman çalışma planlayıcısısın.
@@ -1003,7 +1003,7 @@ app.post('/api/ai/coach', async (req: Request, res: Response) => {
   const nowTimeHM = clampString(req.body?.nowTimeHM, 10);
   const coachMemories = clampStringList(req.body?.coachMemories, 60, 260);
   const conversationDigest = clampString(req.body?.conversationDigest, 3200);
-  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 56000);
+  const fullCockpitContext = clampContextPayload(req.body?.fullCockpitContext, 250000);
 
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-16) : [];
   const contents: Array<{ role: 'user' | 'model'; parts: ContentPart[] }> = [];
