@@ -22,7 +22,7 @@ interface SolvedQuestionsArchiveProps {
 }
 
 export const SolvedQuestionsArchive: React.FC<SolvedQuestionsArchiveProps> = ({
-  defaultExpanded = false,
+  defaultExpanded = true,
 }) => {
   const [items, setItems] = useState<SolvedQuestionRecord[]>([]);
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -84,7 +84,7 @@ export const SolvedQuestionsArchive: React.FC<SolvedQuestionsArchiveProps> = ({
             Çözülen Sorular Arşivi ({items.length})
           </span>
           <span className="hidden text-[11px] text-[#6c6358] sm:inline dark:text-[#a69b8d]">
-            — AI çözümleri cevap & anlatımlarıyla kalıcı saklanır
+            — Soru görselleri, cevapları ve anlatımlarıyla kart görünümünde
           </span>
         </div>
         {expanded ? (
@@ -137,104 +137,122 @@ export const SolvedQuestionsArchive: React.FC<SolvedQuestionsArchiveProps> = ({
                   Arama kriterine uyan kayıt bulunamadı.
                 </p>
               ) : (
-                <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {filtered.map((item) => {
                     const isOpen = !!openIds[item.id];
                     return (
-                      <div
+                      <article
                         key={item.id}
-                        className="rounded-xl border border-[#e4dac8] bg-white/90 p-3 dark:border-[#302923] dark:bg-[#120f0d]/90"
+                        className={`flex flex-col overflow-hidden rounded-xl border border-[#e4dac8] bg-white/95 shadow-xs transition dark:border-[#302923] dark:bg-[#120f0d]/95 ${
+                          isOpen ? 'sm:col-span-2 lg:col-span-3' : ''
+                        }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        {item.imageDataUrl && (
                           <button
                             type="button"
                             onClick={() => toggleItem(item.id)}
-                            className="min-w-0 flex-1 text-left"
+                            className="relative block w-full overflow-hidden border-b border-[#e4dac8] bg-[#f4ede2]/60 dark:border-[#302923] dark:bg-black/40"
                           >
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1 rounded-md bg-[#efe5d5] px-1.5 py-0.5 text-[10px] font-semibold text-[#5a5147] dark:bg-[#26201b] dark:text-[#d5c8b8]">
-                                {item.source === 'pdf' ? (
-                                  <FileText className="h-3 w-3" />
-                                ) : (
-                                  <ImageIcon className="h-3 w-3" />
-                                )}
-                                {item.source === 'pdf' ? 'PDF' : 'Fotoğraf'}
-                              </span>
-                              <span className="text-xs font-semibold text-[#231f1b] dark:text-[#f4ede3]">
-                                {item.topicTitle || item.subject}
-                              </span>
-                              {item.page ? (
-                                <span className="text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
-                                  s.{item.page}
-                                </span>
-                              ) : null}
-                              {item.correctAnswer ? (
-                                <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                                  Cevap: {item.correctAnswer}
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#6c6358] dark:text-[#a69b8d]">
-                              <span>{formatLocalDateTime(item.createdAt)}</span>
-                              {item.userQuestion ? (
-                                <span className="truncate">· {item.userQuestion}</span>
-                              ) : null}
-                            </div>
+                            <img
+                              src={item.imageDataUrl}
+                              alt="Çözülen soru görseli"
+                              className={`w-full object-contain transition-all ${
+                                isOpen ? 'max-h-80' : 'h-36'
+                              }`}
+                            />
                           </button>
-                          <div className="flex shrink-0 items-center gap-1">
+                        )}
+
+                        <div className="flex flex-1 flex-col justify-between gap-2 p-3">
+                          <div className="space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="inline-flex items-center gap-1 rounded-md bg-[#efe5d5] px-1.5 py-0.5 text-[10px] font-semibold text-[#5a5147] dark:bg-[#26201b] dark:text-[#d5c8b8]">
+                                  {item.source === 'pdf' ? (
+                                    <FileText className="h-3 w-3" />
+                                  ) : (
+                                    <ImageIcon className="h-3 w-3" />
+                                  )}
+                                  {item.source === 'pdf' ? 'PDF' : 'Fotoğraf'}
+                                </span>
+                                {item.correctAnswer && (
+                                  <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                    Cevap: {item.correctAnswer}
+                                  </span>
+                                )}
+                                {item.page ? (
+                                  <span className="text-[10px] text-[#6c6358] dark:text-[#a69b8d]">
+                                    s.{item.page}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void deleteSolvedQuestion(item.id)}
+                                aria-label="Kayıttan sil"
+                                className="rounded-lg p-1 text-[#8b7f72] hover:bg-rose-500/10 hover:text-rose-600 dark:text-[#7d7266] dark:hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            <h4 className="line-clamp-1 text-xs font-semibold text-[#231f1b] dark:text-[#f4ede3]">
+                              {item.topicTitle || item.subject}
+                            </h4>
+
+                            {!isOpen && (
+                              <p className="line-clamp-2 text-[11px] leading-relaxed text-[#6c6358] dark:text-[#a69b8d]">
+                                {item.userQuestion ||
+                                  item.explanation.replace(/[#*_`>\n]+/g, ' ').trim()}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 border-t border-[#e4dac8]/70 pt-2 text-[10px] text-[#6c6358] dark:border-[#302923] dark:text-[#a69b8d]">
+                            <span>{formatLocalDateTime(item.createdAt)}</span>
                             <button
                               type="button"
                               onClick={() => toggleItem(item.id)}
-                              aria-label={isOpen ? 'Çözümü gizle' : 'Çözümü göster'}
-                              className="rounded-lg p-1 text-[#6c6358] hover:bg-[#efe5d5] dark:text-[#a69b8d] dark:hover:bg-[#26201b]"
+                              className="inline-flex items-center gap-1 font-semibold text-[#b84a27] hover:underline dark:text-[#e07a52]"
                             >
                               {isOpen ? (
-                                <ChevronUp className="h-4 w-4" />
+                                <>
+                                  <span>Gizle</span>
+                                  <ChevronUp className="h-3 w-3" />
+                                </>
                               ) : (
-                                <ChevronDown className="h-4 w-4" />
+                                <>
+                                  <span>Çözümü Gör</span>
+                                  <ChevronDown className="h-3 w-3" />
+                                </>
                               )}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => void deleteSolvedQuestion(item.id)}
-                              aria-label="Kayıttan sil"
-                              className="rounded-lg p-1 text-[#8b7f72] hover:bg-rose-500/10 hover:text-rose-600 dark:text-[#7d7266] dark:hover:text-rose-400"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
                           </div>
-                        </div>
 
-                        {isOpen && (
-                          <div className="mt-3 space-y-3 border-t border-[#e4dac8] pt-3 dark:border-[#302923]">
-                            {item.imageDataUrl && (
-                              <img
-                                src={item.imageDataUrl}
-                                alt="Çözülen soru görseli"
-                                className="max-h-56 w-full rounded-lg bg-[#231f1b]/5 object-contain dark:bg-black/30"
-                              />
-                            )}
-                            <div className="text-xs">
-                              <MarkdownView content={item.explanation} />
-                            </div>
-                            {item.followUps && item.followUps.length > 0 && (
-                              <div className="space-y-1.5 rounded-lg bg-[#f8f3e9] p-2.5 text-[11px] dark:bg-[#1a1512]">
-                                <div className="font-semibold text-[#5a5147] dark:text-[#d5c8b8]">
-                                  Devam Soruları
-                                </div>
-                                {item.followUps.map((fu, idx) => (
-                                  <div key={idx} className="leading-relaxed">
-                                    <span className="font-semibold">
-                                      {fu.role === 'user' ? 'Sen: ' : 'AI: '}
-                                    </span>
-                                    <span className="whitespace-pre-wrap">{fu.text}</span>
-                                  </div>
-                                ))}
+                          {isOpen && (
+                            <div className="mt-2 space-y-3 border-t border-[#e4dac8] pt-3 dark:border-[#302923]">
+                              <div className="text-xs">
+                                <MarkdownView content={item.explanation} />
                               </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                              {item.followUps && item.followUps.length > 0 && (
+                                <div className="space-y-1.5 rounded-lg bg-[#f8f3e9] p-2.5 text-[11px] dark:bg-[#1a1512]">
+                                  <div className="font-semibold text-[#5a5147] dark:text-[#d5c8b8]">
+                                    Devam Soruları &amp; Benzer Soru
+                                  </div>
+                                  {item.followUps.map((fu, idx) => (
+                                    <div key={idx} className="leading-relaxed">
+                                      <span className="font-semibold">
+                                        {fu.role === 'user' ? 'Sen: ' : 'AI: '}
+                                      </span>
+                                      <span className="whitespace-pre-wrap">{fu.text}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </article>
                     );
                   })}
                 </div>
