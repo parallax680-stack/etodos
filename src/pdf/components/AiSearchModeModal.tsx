@@ -32,6 +32,12 @@ import {
   parseAiQuestionSolution,
   type AiQuestionSolution,
 } from '../utils/studyLogic';
+import type { SolvedQuestionRecord } from '../../types';
+import { saveSolvedQuestion } from '../../services/solvedQuestionStore';
+import {
+  formatSimilarQuestionSummary,
+  SimilarQuestionPanel,
+} from '../../components/SimilarQuestionPanel';
 
 interface GroundingSource {
   title: string;
@@ -107,6 +113,7 @@ export const AiSearchModeModal: React.FC<AiSearchModeModalProps> = ({ isOpen, on
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const archiveRecordRef = useRef<SolvedQuestionRecord | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -225,6 +232,21 @@ export const AiSearchModeModal: React.FC<AiSearchModeModalProps> = ({ isOpen, on
       }
 
       setSolution(parsed);
+      const nowISO = new Date().toISOString();
+      const archiveRecord: SolvedQuestionRecord = {
+        id: `pdf_search_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        source: 'pdf',
+        subject: subject.trim() || 'AI Çözücü',
+        topicTitle: parsed.topicTitle || undefined,
+        userQuestion: questionText.trim() || undefined,
+        imageDataUrl: imageDataUrl || undefined,
+        correctAnswer: parsed.finalAnswerLetter || parsed.finalAnswer || undefined,
+        explanation: buildAiSolutionContextSummary(parsed),
+        createdAt: nowISO,
+        updatedAt: nowISO,
+      };
+      archiveRecordRef.current = archiveRecord;
+      void saveSolvedQuestion(archiveRecord);
       if (payload.usedModel) {
         setUsedModelInfo(
           payload.thinkingLevel ? `${payload.usedModel} · ${payload.thinkingLevel}` : payload.usedModel
@@ -726,6 +748,35 @@ export const AiSearchModeModal: React.FC<AiSearchModeModalProps> = ({ isOpen, on
                       {googleCopyNotice}
                     </div>
                   )}
+
+                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-[11px] font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Bu soru, cevabı ve anlatımıyla Çözülen Sorular Arşivi&apos;ne (ve AI Koç&apos;a) otomatik kaydedildi.
+                    </span>
+                  </div>
+
+                  <SimilarQuestionPanel
+                    key={archiveRecordRef.current?.id ?? 'search-similar'}
+                    imageBase64={imageDataUrl || undefined}
+                    subject={subject.trim() || solution.topicTitle}
+                    solutionContext={buildAiSolutionContextSummary(solution)}
+                    model={selectedModel}
+                    onGenerated={(simData) => {
+                      if (!archiveRecordRef.current) return;
+                      const updated: SolvedQuestionRecord = {
+                        ...archiveRecordRef.current,
+                        followUps: [
+                          ...(archiveRecordRef.current.followUps ?? []),
+                          { role: 'user', text: 'Benzer ÖSYM Sorusu Üret' },
+                          { role: 'model', text: formatSimilarQuestionSummary(simData) },
+                        ],
+                        updatedAt: new Date().toISOString(),
+                      };
+                      archiveRecordRef.current = updated;
+                      void saveSolvedQuestion(updated);
+                    }}
+                  />
 
                   {followUpMessages.map((msg) => (
                     <div
